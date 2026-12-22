@@ -28,6 +28,9 @@ _QUESTION_START = {
 _FILLER = {"hi", "hey", "hello", "yo", "so", "ok", "okay", "sorry", "guys", "and", "but", "also", "btw", "um", "just"}
 MAX_AUTO_LENGTH = 300
 
+# Groups that must all be found in a message; any one word of a group will do.
+Trigger = tuple[tuple[str, ...], ...]
+
 
 @dataclass(frozen=True)
 class Entry:
@@ -36,11 +39,11 @@ class Entry:
     answer: str
     link: str | None
     progress: bool
-    triggers: tuple[tuple[tuple[str, ...], ...], ...]
+    triggers: tuple[Trigger, ...]
 
     @property
     def triggers_text(self) -> str:
-        return "\n".join(" ".join("|".join(group) for group in trigger) for trigger in self.triggers)
+        return write_triggers(self.triggers)
 
 
 def normalise(text: str) -> tuple[list[str], str | None]:
@@ -55,10 +58,14 @@ def normalise(text: str) -> tuple[list[str], str | None]:
     return re.findall(r"[\w%-]+", text), game
 
 
-def parse_triggers(lines: Iterable[str]) -> tuple[tuple[tuple[str, ...], ...], ...]:
+def parse_triggers(lines: Iterable[str]) -> tuple[Trigger, ...]:
     """One trigger per line: words that must all be there, with | between choices."""
     parsed = (tuple(tuple(w if w == "GAME" else w.lower() for w in t.split("|")) for t in line.split()) for line in lines)
     return tuple(t for t in parsed if t)
+
+
+def write_triggers(triggers: Iterable[Trigger]) -> str:
+    return "\n".join(" ".join("|".join(group) for group in trigger) for trigger in triggers)
 
 
 def find_game(text: str) -> str | None:
@@ -97,15 +104,19 @@ class Faq:
 
     def match(self, text: str) -> Entry | None:
         """The entry whose most specific trigger fits; the earlier entry wins a tie."""
+        return self.explain(text)[0]
+
+    def explain(self, text: str) -> tuple[Entry | None, Trigger | None]:
+        """The entry that fits, and the trigger that found it."""
         words, _ = normalise(text)
-        best, best_size = None, 0
+        best, best_trigger, best_size = None, None, 0
         for entry in self.entries:
             for trigger in entry.triggers:
                 if len(trigger) > best_size and all(
                     any(fnmatchcase(w, option) for w in words for option in group) for group in trigger
                 ):
-                    best, best_size = entry, len(trigger)
-        return best
+                    best, best_trigger, best_size = entry, trigger, len(trigger)
+        return best, best_trigger
 
     def auto_match(self, text: str) -> Entry | None:
         """Like match, but only for a short message that asks something."""

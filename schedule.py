@@ -30,6 +30,7 @@ MAX_TOTAL = 25 * 1024 * 1024  # bytes in one post
 LATE_SECONDS = 3600  # a post later than this (the bot was off) waits for a moderator instead of going out
 MAX_AHEAD = timedelta(days=366)
 WHEN_HELP = "Write the time as `2026-12-25 18:30`, or as a delay such as `2h` or `3d`."
+ZONES = sorted(available_timezones())
 log = logging.getLogger("openrac-bot.schedule")
 
 
@@ -221,11 +222,23 @@ async def read_images(attachments: list[discord.Attachment], limit: int) -> list
 class PostForm(discord.ui.Modal):
     """The text and screenshots of a new post, or new ones for a waiting post."""
 
-    def __init__(self, scheduler: Scheduler, *, channel_id: int, at: float, post: Post | None = None,
-                 text: str = "", images: list[bytes] | None = None):
+    def __init__(self, scheduler: Scheduler, *, channel_id: int | None = None, at: float = 0, post: Post | None = None,
+                 text: str = "", images: list[bytes] | None = None, plan: tuple[str, str] | None = None):
         super().__init__(title="Change a scheduled post" if post else "Schedule a post", timeout=1800)
         self.scheduler, self.channel_id, self.at, self.post = scheduler, channel_id, at, post
         self.kept = images or []
+        # From the panel, the form also asks where and when: `plan` is the time and time zone to start with.
+        self.plan = plan
+        if plan:
+            chosen = [discord.SelectDefaultValue(id=channel_id, type=discord.SelectDefaultValueType.channel)] if channel_id else []
+            self.channel = discord.ui.ChannelSelect(
+                channel_types=[discord.ChannelType.text, discord.ChannelType.news], default_values=chosen, required=True
+            )
+            self.when = discord.ui.TextInput(default=plan[0] or None, max_length=30, placeholder="2026-12-25 18:30, or 2h")
+            self.zone = discord.ui.TextInput(default=plan[1], max_length=50, placeholder="Europe/London")
+            self.add_item(discord.ui.Label(text="Channel", component=self.channel))
+            self.add_item(discord.ui.Label(text="Time", description="A date and time, or a delay such as 2h or 3d.", component=self.when))
+            self.add_item(discord.ui.Label(text="Time zone", component=self.zone))
         self.text = discord.ui.TextInput(
             style=discord.TextStyle.paragraph, max_length=MAX_TEXT, required=False, default=text or None
         )
@@ -242,6 +255,9 @@ class PostForm(discord.ui.Modal):
             return
         await interaction.response.defer(ephemeral=True, thinking=True)
         text, images = self.text.value.strip(), self.kept
+        if self.plan:
+            self.plan = (self.when.value.strip(), self.zone.value.strip())
+            self.channel_id = self.channel.values[0].id if self.channel.values else self.channel_id
         try:
             if self.upload.values:
                 images = await read_images(self.upload.values, interaction.guild.filesize_limit)
@@ -249,9 +265,16 @@ class PostForm(discord.ui.Modal):
                 raise Problem("Add some text or at least one screenshot.")
             if problem := link_problem(text):
                 raise Problem(problem)
+            if self.plan:
+                when, zone = self.plan
+                if zone not in ZONES:
+                    raise Problem("I don't know that time zone. Write it like Europe/London or America/New_York.")
+                self.at = parse_when(when, zone, discord.utils.utcnow())
+                self.scheduler.store.set_timezone(interaction.guild_id, zone)
             post = self.save(interaction, text, images)
         except Problem as e:
-            form = {"channel_id": self.channel_id, "at": self.at, "post": self.post, "text": text, "images": images}
+            form = {"channel_id": self.channel_id, "at": self.at, "post": self.post, "text": text, "images": images,
+                    "plan": self.plan}
             await interaction.followup.send(f"Not saved. {e}", view=RetryPost(self.scheduler, form), ephemeral=True)
             return
         await interaction.followup.send(
@@ -266,6 +289,8 @@ class PostForm(discord.ui.Modal):
         channel = interaction.guild.get_channel(self.channel_id)
         if channel is None or not can_post(channel, interaction.user):
             raise Problem("You can only schedule posts for a channel you can post in yourself.")
+        if not can_post(channel, interaction.guild.me):
+            raise Problem(f"I can't post in {channel.mention}. I need View Channel, Send Messages and Attach Files there.")
         if self.at <= time.time():
             raise Problem(
                 "Its planned time has passed. Use Change time first." if self.post
@@ -324,7 +349,11 @@ class PostList(StaffView):
     def __init__(self, scheduler: Scheduler, posts: list[Post], guild: discord.Guild):
         super().__init__(timeout=600)
         self.scheduler = scheduler
-        self.pick.options = [
+        self.pick.options = self.options(posts, guild)
+
+    @staticmethod
+    def options(posts: list[Post], guild: discord.Guild) -> list[discord.SelectOption]:
+        return [
             discord.SelectOption(
                 label=(post.text.splitlines()[0] if post.text else "Screenshots only")[:100], value=str(post.id),
                 description=f"#{getattr(guild.get_channel(post.channel_id), 'name', 'deleted channel')}"[:100],
@@ -332,15 +361,25 @@ class PostList(StaffView):
             for post in posts[:25]
         ]
 
+    @staticmethod
+    def lines(posts: list[Post]) -> str:
+        return "\n".join(
+            (f"⚠️ On hold: {p.held}" if p.held else f"<t:{int(p.at)}:F>") + f" · <#{p.channel_id}> · by <@{p.author_id}>" for p in posts
+        )
+
     @discord.ui.select(placeholder="Look at a post, or change it…")
     async def pick(self, interaction: discord.Interaction, menu: discord.ui.Select) -> None:
-        post = self.scheduler.store.post(int(menu.values[0]), interaction.guild_id)
+        await self.open(self.scheduler, interaction, int(menu.values[0]))
+
+    @staticmethod
+    async def open(scheduler: Scheduler, interaction: discord.Interaction, post_id: int) -> None:
+        post = scheduler.store.post(post_id, interaction.guild_id)
         if post is None:
             await interaction.response.send_message("That post has already gone out or was cancelled.", ephemeral=True)
             return
         await interaction.response.defer(ephemeral=True, thinking=True)
         await interaction.followup.send(
-            post.text or None, files=as_files(self.scheduler.files.load(post.folder)), view=PostActions(self.scheduler, post),
+            post.text or None, files=as_files(scheduler.files.load(post.folder)), view=PostActions(scheduler, post),
             ephemeral=True, allowed_mentions=discord.AllowedMentions.none(),
         )
 
@@ -391,7 +430,6 @@ class PostActions(StaffView):
 
 
 def add_commands(bot: FaqBot, scheduler: Scheduler) -> None:
-    zones = sorted(available_timezones())
     group = app_commands.Group(
         name="schedule", description="Schedule posts with screenshots", guild_only=True,
         default_permissions=discord.Permissions(manage_messages=True),
@@ -399,7 +437,7 @@ def add_commands(bot: FaqBot, scheduler: Scheduler) -> None:
 
     async def zone_choices(interaction: discord.Interaction, current: str) -> list[app_commands.Choice[str]]:
         typed = current.lower().replace(" ", "_")
-        return [app_commands.Choice(name=z, value=z) for z in zones if typed in z.lower()][:25]
+        return [app_commands.Choice(name=z, value=z) for z in ZONES if typed in z.lower()][:25]
 
     @group.command(name="post", description="Write a post now and have it go out later")
     @app_commands.describe(
@@ -411,7 +449,7 @@ def add_commands(bot: FaqBot, scheduler: Scheduler) -> None:
     async def post_command(interaction: discord.Interaction, channel: discord.TextChannel, when: str, timezone: str | None = None) -> None:
         zone = timezone or bot.store.timezone(interaction.guild_id)
         try:
-            if zone not in zones:
+            if zone not in ZONES:
                 raise Problem("I don't know that time zone. Pick one from the list, such as Europe/London.")
             at = parse_when(when, zone, discord.utils.utcnow())
             if not can_post(channel, interaction.user):
@@ -432,9 +470,6 @@ def add_commands(bot: FaqBot, scheduler: Scheduler) -> None:
         if not posts:
             await interaction.response.send_message("Nothing is scheduled.", ephemeral=True)
             return
-        lines = [
-            (f"⚠️ On hold: {p.held}" if p.held else f"<t:{int(p.at)}:F>") + f" · <#{p.channel_id}> · by <@{p.author_id}>" for p in posts
-        ]
-        await interaction.response.send_message("\n".join(lines)[:2000], view=PostList(scheduler, posts, interaction.guild), ephemeral=True)
+        await interaction.response.send_message(PostList.lines(posts)[:2000], view=PostList(scheduler, posts, interaction.guild), ephemeral=True)
 
     bot.tree.add_command(group)

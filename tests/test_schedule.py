@@ -46,11 +46,13 @@ class World:
         self.bot, self.path = make_bot(tmp_path), tmp_path
         self.author = member()
         self.allowed = discord.Permissions(view_channel=True, send_messages=True, attach_files=True)
-        self.channel = SimpleNamespace(id=3, name="news", permissions_for=lambda m: self.allowed, send=AsyncMock(side_effect=self.sent))
+        self.channel = SimpleNamespace(id=3, name="news", mention="<#3>", type=discord.ChannelType.text, permissions_for=lambda m: self.allowed, send=AsyncMock(side_effect=self.sent))
         self.guild = SimpleNamespace(
             id=5, unavailable=False, channels=[self.channel], filesize_limit=10 * 2**20,
             get_channel=lambda i: self.channel if i == 3 else None, fetch_member=AsyncMock(return_value=self.author),
         )
+        self.guild.me = object()
+        self.guild.get_channel_or_thread = self.guild.get_channel
         self.dm = AsyncMock()
         cls = type(self.bot)
         monkeypatch.setattr(cls, "get_guild", lambda s, i: self.guild)

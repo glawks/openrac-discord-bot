@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import secrets
+from collections.abc import Awaitable, Callable
 from typing import TYPE_CHECKING
 
 import discord
@@ -19,6 +20,9 @@ if TYPE_CHECKING:
 
 MAX_ADDED = 75  # extra answers per server
 log = logging.getLogger("openrac-bot.staff")
+
+
+Done = Callable[[discord.Interaction, Entry], Awaitable[None]]  # what a form does once it has saved
 
 
 class NotStaff(app_commands.CheckFailure):
@@ -37,6 +41,46 @@ def staff_only(interaction: discord.Interaction) -> bool:
     return True
 
 
+def edit_of(entry: Entry, **changes) -> Edit:
+    """An edit that keeps an answer as it is, apart from the changes given."""
+    same = {"question": entry.question, "answer": entry.answer, "link": entry.link, "triggers": entry.triggers_text,
+            "progress": entry.progress, "removed": False}
+    return Edit(entry.id, **{**same, **changes})
+
+
+def save_answer(bot: FaqBot, interaction: discord.Interaction, edit: Edit) -> Entry | None:
+    """Stores a change to an answer and returns the answer as it now is (None when removed)."""
+    bot.store.add_edit(interaction.guild_id, edit, interaction.user.id)
+    bot.forget_faq(interaction.guild_id)
+    log.info("answer %s %s by user %s in server %s", edit.entry_id, "removed" if edit.removed else "saved",
+             interaction.user.id, interaction.guild_id)
+    return bot.faq_for(interaction.guild_id).by_id.get(edit.entry_id)
+
+
+def undo_answer(bot: FaqBot, interaction: discord.Interaction, entry_id: str) -> bool:
+    undone = bot.store.undo_edit(interaction.guild_id, entry_id, interaction.user.id)
+    bot.forget_faq(interaction.guild_id)
+    if undone is None:
+        return False
+    log.info("answer %s undone by user %s in server %s", entry_id, interaction.user.id, interaction.guild_id)
+    return True
+
+
+async def set_updates_channel(bot: FaqBot, interaction: discord.Interaction, channel: discord.TextChannel) -> str:
+    """Sends progress updates to a channel, if both the moderator and the bot may post there. Returns what to say."""
+    # Don't let someone post through the bot where they can't post themselves.
+    theirs, mine = channel.permissions_for(interaction.user), channel.permissions_for(interaction.guild.me)
+    if not (theirs.view_channel and theirs.send_messages):
+        return "You can only choose a channel you can post in yourself."
+    if not (mine.view_channel and mine.send_messages and mine.embed_links):
+        return f"I can't post in {channel.mention}. I need View Channel, Send Messages and Embed Links there."
+    projects, fresh = await bot.progress.get()
+    # Start from today's numbers. If the site is down, the first check fills them in.
+    bot.store.set_updates(interaction.guild_id, channel.id, baseline(projects) if projects and fresh else None)
+    log.info("updates set to channel %s by user %s", channel.id, interaction.user.id)
+    return f"I'll post in {channel.mention} when a game passes a milestone, and at most once a day for smaller gains."
+
+
 class StaffView(discord.ui.View):
     """Buttons and menus check again, because a moderator can lose the role while one is open."""
 
@@ -45,6 +89,14 @@ class StaffView(discord.ui.View):
             return True
         await interaction.response.send_message("Only moderators can do this.", ephemeral=True)
         return False
+
+    async def on_error(self, interaction: discord.Interaction, error: Exception, item: discord.ui.Item) -> None:
+        log.error("a button or menu failed", exc_info=error)
+        send = interaction.followup.send if interaction.response.is_done() else interaction.response.send_message
+        try:
+            await send("Something went wrong. The bot's log has the details.", ephemeral=True)
+        except discord.HTTPException:
+            pass
 
 
 class AnswerPicker(StaffView):
@@ -93,9 +145,10 @@ class AnswerForm(discord.ui.Modal):
     """Writes a new answer, or changes one."""
 
     def __init__(self, bot: FaqBot, entry: Entry | None = None, draft: tuple[str, str, str, str] | None = None,
-                 missed_key: str | None = None):
+                 missed_key: str | None = None, done: Done | None = None):
         super().__init__(title="Change an answer" if entry else "Add an answer", timeout=1800)
-        self.bot, self.entry, self.missed_key = bot, entry, missed_key
+        # With `done` the form belongs to the panel, which has its own page for the triggers.
+        self.bot, self.entry, self.missed_key, self.done = bot, entry, missed_key, done
         if draft is None:
             draft = (entry.question, entry.answer, entry.link or "", entry.triggers_text) if entry else ("", "", "", "")
         self.question = discord.ui.TextInput(label="Question", default=draft[0] or None, max_length=MAX_QUESTION)
@@ -109,33 +162,37 @@ class AnswerForm(discord.ui.Modal):
             style=discord.TextStyle.paragraph, required=False,
             placeholder="photo mode\nhow|where screenshot|screenshots",
         )
-        for item in (self.question, self.answer, self.link, self.triggers):
+        for item in (self.question, self.answer, self.link) + (() if done else (self.triggers,)):
             self.add_item(item)
 
     async def on_submit(self, interaction: discord.Interaction) -> None:
         if not is_staff(interaction.user):
             await interaction.response.send_message("Only moderators can do this.", ephemeral=True)
             return
-        draft = tuple(i.value.strip().replace("\r\n", "\n") for i in (self.question, self.answer, self.link, self.triggers))
-        question, answer, link, triggers = draft
+        question, answer, link, triggers = (
+            i.value.strip().replace("\r\n", "\n") for i in (self.question, self.answer, self.link, self.triggers)
+        )
+        if self.done:
+            # Someone may have changed the triggers while this form was open.
+            now = self.bot.faq_for(interaction.guild_id).by_id.get(self.entry.id) if self.entry else None
+            triggers = now.triggers_text if now else self.entry.triggers_text if self.entry else ""
+        draft = (question, answer, link, triggers)
         problems = answer_problems(question, answer, link or None, triggers)
         faq = self.bot.faq_for(interaction.guild_id)
         if self.entry is None and sum(e.id not in self.bot.builtin.by_id for e in faq.entries) >= MAX_ADDED:
             problems.append(f"This server already has {MAX_ADDED} added answers. Remove one first.")
         if problems:
-            view = RetryView(self.bot, self.entry, draft, self.missed_key)
+            view = RetryView(lambda: AnswerForm(self.bot, self.entry, draft, self.missed_key, self.done))
             await interaction.response.send_message("Not saved.\n" + "\n".join(f"- {p}" for p in problems), view=view, ephemeral=True)
             return
         entry_id = self.entry.id if self.entry else f"added-{secrets.token_hex(4)}"
         progress = self.entry.progress if self.entry else False
-        self.bot.store.add_edit(
-            interaction.guild_id, Edit(entry_id, question, answer, link or None, triggers, progress, False), interaction.user.id
-        )
+        saved = save_answer(self.bot, interaction, Edit(entry_id, question, answer, link or None, triggers, progress, False))
         if self.missed_key:
             self.bot.store.clear_missed(interaction.guild_id, self.missed_key)
-        self.bot.forget_faq(interaction.guild_id)
-        log.info("answer %s saved by user %s in server %s", entry_id, interaction.user.id, interaction.guild_id)
-        saved = self.bot.faq_for(interaction.guild_id).by_id[entry_id]
+        if self.done:
+            await self.done(interaction, saved)
+            return
         embed = await self._preview(saved, interaction)
         await interaction.response.send_message(
             "Saved. This is how it looks. `/answer undo` takes the change back.", embed=embed, ephemeral=True
@@ -150,13 +207,13 @@ class AnswerForm(discord.ui.Modal):
 class RetryView(StaffView):
     """Opens the form again with what was typed, so nothing is lost."""
 
-    def __init__(self, bot: FaqBot, entry: Entry | None, draft: tuple[str, str, str, str], missed_key: str | None):
+    def __init__(self, form: Callable[[], discord.ui.Modal]):
         super().__init__(timeout=1800)
-        self.args = (bot, entry, draft, missed_key)
+        self.form = form
 
     @discord.ui.button(label="Fix it", style=discord.ButtonStyle.primary)
     async def retry(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
-        await interaction.response.send_modal(AnswerForm(*self.args))
+        await interaction.response.send_modal(self.form())
 
 
 class MissedView(StaffView):
@@ -236,24 +293,8 @@ def add_commands(bot: FaqBot) -> None:
             bot.store.set_updates(interaction.guild_id, None)
             await interaction.response.send_message("Progress updates are off.", ephemeral=True)
             return
-        # Don't let someone post through the bot where they can't post themselves.
-        theirs, mine = channel.permissions_for(interaction.user), channel.permissions_for(interaction.guild.me)
-        if not (theirs.view_channel and theirs.send_messages):
-            await interaction.response.send_message("You can only choose a channel you can post in yourself.", ephemeral=True)
-            return
-        if not (mine.view_channel and mine.send_messages and mine.embed_links):
-            await interaction.response.send_message(
-                f"I can't post in {channel.mention}. I need View Channel, Send Messages and Embed Links there.", ephemeral=True
-            )
-            return
         await interaction.response.defer(ephemeral=True)
-        projects, fresh = await bot.progress.get()
-        # Start from today's numbers. If the site is down, the first check fills them in.
-        bot.store.set_updates(interaction.guild_id, channel.id, baseline(projects) if projects and fresh else None)
-        log.info("updates set to channel %s by user %s", channel.id, interaction.user.id)
-        await interaction.followup.send(
-            f"I'll post in {channel.mention} when a game passes a milestone, and at most once a day for smaller gains.", ephemeral=True
-        )
+        await interaction.followup.send(await set_updates_channel(bot, interaction, channel), ephemeral=True)
 
     answer = app_commands.Group(
         name="answer", description="Add or change the bot's answers", guild_only=True,
@@ -301,24 +342,14 @@ def add_commands(bot: FaqBot) -> None:
         if entry is None:
             await interaction.response.send_message(not_found, ephemeral=True)
             return
-        bot.store.add_edit(
-            interaction.guild_id,
-            Edit(entry.id, entry.question, entry.answer, entry.link, entry.triggers_text, entry.progress, True), interaction.user.id,
-        )
-        bot.forget_faq(interaction.guild_id)
-        log.info("answer %s removed by user %s in server %s", entry.id, interaction.user.id, interaction.guild_id)
+        save_answer(bot, interaction, edit_of(entry, removed=True))
         await interaction.response.send_message("Removed. `/answer undo` brings it back.", ephemeral=True)
 
     @answer.command(name="undo", description="Take back the last change to an answer")
     @app_commands.check(staff_only)
     @app_commands.autocomplete(question=undo_choices)
     async def undo(interaction: discord.Interaction, question: str) -> None:
-        undone = bot.store.undo_edit(interaction.guild_id, question, interaction.user.id)
-        bot.forget_faq(interaction.guild_id)
-        if undone is None:
-            await interaction.response.send_message(not_found, ephemeral=True)
-            return
-        log.info("answer %s undone by user %s in server %s", question, interaction.user.id, interaction.guild_id)
-        await interaction.response.send_message("Took back the last change to that answer.", ephemeral=True)
+        text = "Took back the last change to that answer." if undo_answer(bot, interaction, question) else not_found
+        await interaction.response.send_message(text, ephemeral=True)
 
     tree.add_command(answer)

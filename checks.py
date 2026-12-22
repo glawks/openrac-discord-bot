@@ -9,6 +9,7 @@ from urllib.parse import urlsplit
 from faq import normalise, parse_triggers
 
 MAX_QUESTION, MAX_ANSWER, MAX_TRIGGERS = 200, 2000, 4000
+MAX_TRIGGER_COUNT = 25  # what one Discord menu can show
 # The bot speaks for the project, so a hijacked moderator account must not be able to make it hand out
 # scam links. ALLOWED_LINK_DOMAINS adds more, separated by commas. Subdomains are included.
 LINK_DOMAINS = ("openrac.dev", "github.com", "discord.com", "bytematch.dev", "youtube.com", "youtu.be")
@@ -68,15 +69,15 @@ def answer_problems(question: str, answer: str, link: str | None, triggers: str)
 
 def trigger_problems(text: str) -> list[str]:
     problems = []
-    if len(text) > MAX_TRIGGERS or len(text.splitlines()) > 30:
-        return ["Use at most 30 lines of words."]
+    if len(text) > MAX_TRIGGERS or len(text.splitlines()) > MAX_TRIGGER_COUNT:
+        return [f"An answer can have at most {MAX_TRIGGER_COUNT} triggers."]
     for trigger in parse_triggers(text.splitlines()):
         for group in trigger:
             for word in group:
                 if word != "GAME" and not re.fullmatch(r"[\w%-]+|[\w%-]{3,}\*", word):
-                    problems.append(f"\"{word[:30]}\" isn't a word I can listen for. Use letters and numbers, | between choices, and * only after 3 or more letters.")
+                    problems.append(f"\"{word[:30]}\" isn't a word I can listen for. Use only letters and numbers, and * only after 3 or more letters.")
         if len(trigger) == 1 and any(w in _COMMON or w == "GAME" for w in trigger[0]):
-            problems.append(f"\"{'|'.join(trigger[0])[:30]}\" alone would match almost everything. Add another word on that line.")
+            problems.append(f"\"{'|'.join(trigger[0])[:30]}\" alone would match almost everything. Ask for another word along with it.")
     return problems[:3]
 
 

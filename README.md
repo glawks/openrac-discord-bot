@@ -10,6 +10,7 @@ decompilation progress from [openrac.dev/progress.json](https://openrac.dev/prog
 | Ask in chat | everyone | mention the bot with the question |
 | Answer someone's message | moderators | right-click the message > Apps > **Answer from FAQ** |
 | Answer without being asked | moderators | `/autoanswer on:True` in a channel, `on:False` to stop |
+| **Change anything below with buttons** | moderators | `/panel` |
 | See what the bot couldn't answer | moderators | `/missed`, then pick one to write its answer |
 | Add or change answers | moderators | `/answer add`, `edit`, `remove`, and `undo` to take a change back |
 | Schedule a post with screenshots | moderators | `/schedule post`, then `/schedule list` to see, change or cancel |
@@ -81,9 +82,17 @@ remembered. The bot shows you a preview that only you can see.
 
 ## Change the answers
 
-In Discord, use `/answer`. Those changes belong to that server and take effect at once. In the form,
-"words to listen for" are what makes the bot answer by itself: each line is one set, and a question
-must hold every word on it. `a|b` means either word, and `play*` any word starting with play.
+In Discord, use `/panel` and open **Answers**. Changes belong to that server and take effect at once.
+**Recent changes** takes them back one at a time.
+
+A **trigger** is what makes the bot give an answer by itself. Its form has up to five boxes, and a
+question must have a word from every box you fill in, in any order. Put commas between words when any
+of them will do. `photo*` means any word starting with photo, and `any game` means any Ratchet & Clank
+game's name. So `how, where` in the first box and `photo*, screenshot*` in the second fits "where do my
+screenshots go?". **Try a message** shows which answer a message would get, and why.
+
+`/answer` does the same with commands. There, a trigger is one line, written `how|where photo*|screenshot*`,
+and `GAME` stands for any game's name.
 
 The answers the bot comes with are in [faq.toml](faq.toml), which explains its own format. Restart
 the bot after an edit (`docker compose up -d --build`). An answer changed in Discord keeps its change.
