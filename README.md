@@ -10,9 +10,13 @@ decompilation progress from [openrac.dev/progress.json](https://openrac.dev/prog
 | Ask in chat | everyone | mention the bot with the question |
 | Answer someone's message | moderators | right-click the message > Apps > **Answer from FAQ** |
 | Answer without being asked | moderators | `/autoanswer on:True` in a channel, `on:False` to stop |
+| See what the bot couldn't answer | moderators | `/missed`, then pick one to write its answer |
+| Add or change answers | moderators | `/answer add`, `edit`, `remove`, and `undo` to take a change back |
+| Schedule a post with screenshots | moderators | `/schedule post`, then `/schedule list` to see, change or cancel |
+| Post when decomp numbers move | moderators | `/updates channel:#name`, and `/updates` alone to stop. Off by default |
 
-"Moderators" means anyone with Manage Messages. A server admin can change who may use each command
-in Server Settings > Integrations.
+"Moderators" means anyone with Manage Messages for the whole server. A server admin can limit a
+command further in Server Settings > Integrations.
 
 Automatic answers are off everywhere until a moderator turns them on. The bot then answers only short
 questions it recognises, never replies to people talking to each other, and gives the same answer at
@@ -25,22 +29,25 @@ with its button. The bot never deletes anyone else's messages, and it doesn't wa
 
 1. **New Application**, then open its **Bot** page.
 2. Turn on **Message Content Intent**. The bot needs it to read questions, and won't start without it.
-3. **Reset Token** and copy the token. It is a password: keep it out of git and out of chat.
+3. Turn off **Public Bot**, so nobody else can add it to their server. If Discord refuses, set
+   **Install Link** to None on the **Installation** page first.
+4. **Reset Token** and copy the token. It is a password: keep it out of git and out of chat.
 
 **2. Add it to the server.** This needs the Manage Server permission. Put the Application ID from the
 **General Information** page into this link and open it:
 
 ```
-https://discord.com/oauth2/authorize?client_id=APPLICATION_ID&scope=bot+applications.commands&permissions=274877991936
+https://discord.com/oauth2/authorize?client_id=APPLICATION_ID&scope=bot+applications.commands&permissions=274878024704
 ```
 
-It asks for View Channels, Send Messages, Send Messages in Threads, Embed Links and Read Message
-History, and nothing else.
+It asks for View Channels, Send Messages, Send Messages in Threads, Embed Links, Attach Files and
+Read Message History, and nothing else.
 
 **3. Run it** on a machine that stays on. It needs no open ports.
 
 ```sh
 cp .env.example .env      # then put the token in .env
+chmod 600 .env            # only you can read it
 docker compose up -d --build
 ```
 
@@ -56,16 +63,49 @@ python bot.py
 The bot works for as long as that window stays open. It is ready when it prints `signed in as ...`;
 press Ctrl+R in Discord if the commands don't show.
 
-The channels chosen with `/autoanswer` are kept in `DATA_DIR` (the `data` volume in Docker, `data/`
-otherwise).
+What the bot remembers is in `DATA_DIR` (the `data` volume in Docker, `data/` otherwise).
+
+## Scheduled posts
+
+`/schedule post` takes a channel and a time (`2026-12-25 18:30`, or `2h`), then opens a form for the
+text and up to 10 screenshots. The first time, pick your time zone too; the server's last choice is
+remembered. The bot shows you a preview that only you can see.
+
+- Until it goes out, only moderators can see a post, through `/schedule list`. The screenshots wait on
+  the bot's machine, so whoever runs that machine can see them too. They lose their file names, and
+  are deleted once the post is out or cancelled.
+- Posts ping nobody.
+- A post is held for a moderator to look at, instead of going out, if the bot was offline for more
+  than an hour past its time, or if whoever scheduled it is no longer a moderator or can't post in
+  that channel any more. The bot sends them a message about it.
 
 ## Change the answers
 
-Every answer is in [faq.toml](faq.toml), which explains its own format. Restart the bot after an edit
-(`docker compose up -d --build`). Discord's menus hold at most 25 answers.
+In Discord, use `/answer`. Those changes belong to that server and take effect at once. In the form,
+"words to listen for" are what makes the bot answer by itself: each line is one set, and a question
+must hold every word on it. `a|b` means either word, and `play*` any word starting with play.
 
-When an answer states something that changes, such as which games are playable, update it here:
+The answers the bot comes with are in [faq.toml](faq.toml), which explains its own format. Restart
+the bot after an edit (`docker compose up -d --build`). An answer changed in Discord keeps its change.
+
+When an answer states something that changes, such as which games are playable, update it:
 only the progress numbers are live.
+
+## Security and privacy
+
+- **Token:** it is only read from the environment or `.env`, which git ignores. If it ever leaks, use
+  **Reset Token** in the developer portal. The old one stops working at once.
+- **Staff commands** are checked when the command is used and again when a form or button is pressed.
+  Someone with Manage Messages in a single channel can't use them.
+- **Links** in edited answers and scheduled posts may only go to openrac.dev, github.com, discord.com,
+  bytematch.dev and YouTube, so a hijacked moderator account can't make the bot spread scam links.
+  Add more with `ALLOWED_LINK_DOMAINS` in `.env`.
+- **Missed questions** are kept for 30 days and at most 200 per server, without who asked, and with
+  links, mentions, email addresses and phone numbers taken out. The bot keeps what people ask it
+  directly, and, in `/autoanswer` channels only, questions that are about the project.
+- **Edits** are recorded with the moderator's user ID, so there is a trail of who changed what.
+- **Packages** are pinned with hashes in `requirements.txt`. To update them, run
+  `uv pip compile --universal --generate-hashes --python-version 3.11 requirements.in -o requirements.txt`.
 
 ## Test
 

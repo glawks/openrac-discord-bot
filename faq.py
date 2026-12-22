@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 import tomllib
+from collections.abc import Iterable
 from dataclasses import dataclass
 from fnmatch import fnmatchcase
 from pathlib import Path
@@ -37,8 +38,12 @@ class Entry:
     progress: bool
     triggers: tuple[tuple[tuple[str, ...], ...], ...]
 
+    @property
+    def triggers_text(self) -> str:
+        return "\n".join(" ".join("|".join(group) for group in trigger) for trigger in self.triggers)
 
-def _normalise(text: str) -> tuple[list[str], str | None]:
+
+def normalise(text: str) -> tuple[list[str], str | None]:
     """The message's words, with a game's name replaced by GAME, and which game it was."""
     text = re.sub(r"https?://\S+|<[@#:][^>]*>", " ", text.lower())
     text = re.sub(r"['’`]", "", text)
@@ -50,14 +55,20 @@ def _normalise(text: str) -> tuple[list[str], str | None]:
     return re.findall(r"[\w%-]+", text), game
 
 
+def parse_triggers(lines: Iterable[str]) -> tuple[tuple[tuple[str, ...], ...], ...]:
+    """One trigger per line: words that must all be there, with | between choices."""
+    parsed = (tuple(tuple(w if w == "GAME" else w.lower() for w in t.split("|")) for t in line.split()) for line in lines)
+    return tuple(t for t in parsed if t)
+
+
 def find_game(text: str) -> str | None:
-    return _normalise(text)[1]
+    return normalise(text)[1]
 
 
 def is_question(text: str) -> bool:
     if "?" in re.sub(r"https?://\S+", "", text):
         return True
-    words = [w for w in _normalise(text)[0] if w not in _FILLER]
+    words = [w for w in normalise(text)[0] if w not in _FILLER]
     return bool(words) and words[0] in _QUESTION_START
 
 
@@ -76,10 +87,9 @@ class Faq:
             unknown = set(item) - {"id", "question", "answer", "link", "progress", "triggers"}
             if unknown:
                 raise ValueError(f"FAQ entry {item.get('id')!r}: unknown keys {sorted(unknown)}")
-            triggers = tuple(tuple(tuple(t.split("|")) for t in line.split()) for line in item.get("triggers", []))
             entries.append(Entry(
                 id=item["id"], question=item["question"], answer=item["answer"].strip(),
-                link=item.get("link"), progress=item.get("progress", False), triggers=triggers,
+                link=item.get("link"), progress=item.get("progress", False), triggers=parse_triggers(item.get("triggers", [])),
             ))
         if len({e.id for e in entries}) != len(entries):
             raise ValueError("two FAQ entries share an id")
@@ -87,7 +97,7 @@ class Faq:
 
     def match(self, text: str) -> Entry | None:
         """The entry whose most specific trigger fits; the earlier entry wins a tie."""
-        words, _ = _normalise(text)
+        words, _ = normalise(text)
         best, best_size = None, 0
         for entry in self.entries:
             for trigger in entry.triggers:

@@ -143,7 +143,7 @@ You need your own copy of the game. The launcher never downloads one.
 triggers = [
   "how|where download|install|setup|get launcher|openrac|port|game|games|this|it",
   "how|where play GAME|openrac|port|pc",
-  "where|link|have download|launcher|installer",
+  "where|link download|launcher|installer",
 ]
 
 [[faq]]

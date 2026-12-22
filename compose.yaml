@@ -5,5 +5,12 @@ services:
     volumes:
       - data:/data
     restart: unless-stopped
+    # The bot only talks to Discord and openrac.dev, so it gets no rights beyond that.
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    tmpfs: [/tmp]
+    pids_limit: 100
+    mem_limit: 512m
 volumes:
   data:

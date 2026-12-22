@@ -2,22 +2,29 @@
 
 from __future__ import annotations
 
-import json
 import logging
 import os
 import re
 import time
+from collections import deque
 from pathlib import Path
 
 import aiohttp
 import discord
 from discord import app_commands
+from discord.ext import tasks
 
-from faq import GAMES, Entry, Faq, find_game
+import schedule
+import staff
+from checks import clean_question, on_topic
+from faq import GAMES, Entry, Faq, find_game, is_question, parse_triggers
 from progress import ProgressClient, render, select
+from store import Store
+from updates import news
 
 HERE = Path(__file__).parent
 GOLD = 0xFFB443
+MENTION_LIMIT, MENTION_SECONDS = 4, 60  # how often one person can get a reply by mentioning the bot
 SITE = "https://openrac.dev"
 COOLDOWN_SECONDS = 600  # the same answer is given at most this often per channel, unprompted
 GAME_TITLES = {
@@ -25,22 +32,6 @@ GAME_TITLES = {
     "gm": "Going Mobile", "sm": "Size Matters", "sac": "Secret Agent Clank",
 }
 log = logging.getLogger("openrac-bot")
-
-
-class AutoChannels:
-    """The channels where the bot answers without being asked, kept in a small JSON file."""
-
-    def __init__(self, path: Path):
-        self._path = path
-        self.ids: set[int] = set(json.loads(path.read_text())) if path.exists() else set()
-
-    def set(self, channel_id: int, on: bool) -> None:
-        ids = self.ids | {channel_id} if on else self.ids - {channel_id}
-        self._path.parent.mkdir(parents=True, exist_ok=True)
-        tmp = self._path.with_suffix(".tmp")
-        tmp.write_text(json.dumps(sorted(ids)))
-        tmp.replace(self._path)
-        self.ids = ids
 
 
 class RemoveButton(
@@ -84,58 +75,88 @@ def remove_view(asker: int) -> discord.ui.View:
     return view
 
 
-class AnswerPicker(discord.ui.View):
-    """Shown only to the moderator: choose which answer to post under someone's message."""
-
-    def __init__(self, bot: FaqBot, target: discord.Message):
-        super().__init__(timeout=180)
-        self.bot, self.target = bot, target
-        guess = bot.faq.match(target.content)
-        # Discord allows 25 options; put the best guess first.
-        entries = sorted(bot.faq.entries, key=lambda e: e is not guess)[:25]
-        self.pick.options = [
-            discord.SelectOption(label=e.question[:100], value=e.id, description="Best match" if e is guess else None)
-            for e in entries
-        ]
-
-    @discord.ui.select(placeholder="Which answer should I post?")
-    async def pick(self, interaction: discord.Interaction, select_: discord.ui.Select) -> None:
-        await interaction.response.defer()
-        entry = self.bot.faq.by_id[select_.values[0]]
-        embed = await self.bot.answer_embed(entry, self.target.content, interaction.guild)
-        try:
-            await self.target.reply(embed=embed, view=remove_view(self.target.author.id), mention_author=True)
-            text = "Posted."
-        except discord.Forbidden:
-            text = "I'm not allowed to post in this channel. I need View Channel, Send Messages, Embed Links and Read Message History."
-        except discord.HTTPException:
-            log.exception("could not post an answer")
-            text = "Discord didn't accept that. The message may have been deleted."
-        await interaction.edit_original_response(content=text, view=None)
-        self.stop()
-
-
 class FaqBot(discord.Client):
-    def __init__(self, faq: Faq, channels: AutoChannels):
+    def __init__(self, faq: Faq, store: Store, folder: Path):
         intents = discord.Intents(guilds=True, guild_messages=True, message_content=True)
         super().__init__(intents=intents, allowed_mentions=discord.AllowedMentions(everyone=False, roles=False, users=False, replied_user=True))
-        self.faq, self.channels = faq, channels
+        self.builtin, self.store = faq, store
+        self._faqs: dict[int, Faq] = {}
+        self._mentions: dict[int, deque[float]] = {}
         self.tree = app_commands.CommandTree(self)
         self.progress: ProgressClient | None = None
         self._http: aiohttp.ClientSession | None = None
         self._last_answer: dict[tuple[int, str], float] = {}
         add_commands(self)
+        staff.add_commands(self)
+        self.scheduler = schedule.Scheduler(self, folder)
+        schedule.add_commands(self, self.scheduler)
 
     async def setup_hook(self) -> None:
         self._http = aiohttp.ClientSession(headers={"User-Agent": "openrac-discord-bot"})
         self.progress = ProgressClient(self._http)
         self.add_dynamic_items(RemoveButton)
         await self.tree.sync()
+        self.post_updates.start()
+        self.scheduler.start()
 
     async def close(self) -> None:
+        self.post_updates.cancel()
+        self.scheduler.loop.cancel()
         if self._http:
             await self._http.close()
         await super().close()
+        self.store.close()
+
+    def faq_for(self, guild_id: int) -> Faq:
+        """The built-in answers with this server's own edits on top."""
+        if guild_id not in self._faqs:
+            edits = {e.entry_id: e for e in self.store.edits(guild_id)}
+            edited = {
+                i: Entry(i, e.question, e.answer, e.link, e.progress, parse_triggers(e.triggers.splitlines()))
+                for i, e in edits.items() if not e.removed
+            }
+            # Added answers go first, so they win when a built-in one fits a message equally well.
+            added = [entry for i, entry in edited.items() if i not in self.builtin.by_id]
+            kept = [edited.get(e.id, e) for e in self.builtin.entries if e.id in edited or e.id not in edits]
+            self._faqs[guild_id] = Faq(added + kept)
+        return self._faqs[guild_id]
+
+    def forget_faq(self, guild_id: int) -> None:
+        self._faqs.pop(guild_id, None)
+
+    def note_missed(self, guild_id: int, text: str) -> None:
+        if cleaned := clean_question(text):
+            self.store.add_missed(guild_id, *cleaned)
+
+    @tasks.loop(minutes=15)
+    async def post_updates(self) -> None:
+        try:
+            self.store.expire_missed()
+            projects, fresh = await self.progress.get()
+            if not projects or not fresh:
+                return
+            for guild_id, channel_id, seen, posted in self.store.updates():
+                lines, after = news(projects, seen, time.time() - posted)
+                channel = self.get_channel(channel_id)
+                if lines and channel is not None:
+                    embed = discord.Embed(
+                        title="Decompilation progress", url=f"{SITE}/#progress", description="\n".join(lines), colour=GOLD
+                    )
+                    embed.set_footer(text="Code decompiled, not how playable a game is · openrac.dev")
+                    try:
+                        await channel.send(embed=embed)
+                    except discord.HTTPException as e:
+                        log.warning("could not post progress in channel %s: %s", channel_id, e)
+                        continue
+                    self.store.save_seen(guild_id, after, time.time())
+                elif not lines and after != seen:
+                    self.store.save_seen(guild_id, after, posted)
+        except Exception:
+            log.exception("progress updates failed; trying again in 15 minutes")
+
+    @post_updates.before_loop
+    async def _wait_for_channels(self) -> None:
+        await self.wait_until_ready()
 
     async def on_ready(self) -> None:
         log.info("signed in as %s, in %d server(s)", self.user, len(self.guilds))
@@ -162,6 +183,15 @@ class FaqBot(discord.Client):
         self._last_answer[channel_id, entry.id] = now
         return True
 
+    def _mention_allowed(self, user_id: int) -> bool:
+        now = time.monotonic()
+        self._mentions = {u: t for u, t in self._mentions.items() if now - t[-1] < MENTION_SECONDS}
+        times = self._mentions.setdefault(user_id, deque(maxlen=MENTION_LIMIT))
+        if len(times) == MENTION_LIMIT and now - times[0] < MENTION_SECONDS:
+            return False
+        times.append(now)
+        return True
+
     async def on_message(self, message: discord.Message) -> None:
         if message.author.bot or message.guild is None:
             return
@@ -170,9 +200,14 @@ class FaqBot(discord.Client):
         mentioned = self.user in message.mentions
         if not mentioned:
             # A reply is part of a conversation between people, so stay out of it.
-            if not ids & self.channels.ids or message.reference is not None:
+            if not ids & self.store.auto_channels or message.reference is not None:
                 return
-        entry = self.faq.match(message.content) if mentioned else self.faq.auto_match(message.content)
+        elif not self._mention_allowed(message.author.id):
+            return
+        faq = self.faq_for(message.guild.id)
+        entry = faq.match(message.content) if mentioned else faq.auto_match(message.content)
+        if entry is None and is_question(message.content) and (mentioned or on_topic(message.content)):
+            self.note_missed(message.guild.id, message.content)
         try:
             if entry is None:
                 if mentioned:
@@ -193,8 +228,10 @@ def add_commands(bot: FaqBot) -> None:
     @app_commands.describe(question="Pick a question, or type a few words to search")
     @app_commands.guild_only()
     async def faq_command(interaction: discord.Interaction, question: str) -> None:
-        entry = bot.faq.by_id.get(question) or next(iter(bot.faq.search(question)), None)
+        faq = bot.faq_for(interaction.guild_id)
+        entry = faq.by_id.get(question) or next(iter(faq.search(question)), None)
         if entry is None:
+            bot.note_missed(interaction.guild_id, question)
             await interaction.response.send_message("I don't have an answer for that. Try fewer words.", ephemeral=True)
             return
         await interaction.response.defer()
@@ -202,7 +239,7 @@ def add_commands(bot: FaqBot) -> None:
 
     @faq_command.autocomplete("question")
     async def faq_choices(interaction: discord.Interaction, current: str) -> list[app_commands.Choice[str]]:
-        return [app_commands.Choice(name=e.question[:100], value=e.id) for e in bot.faq.search(current)[:25]]
+        return [app_commands.Choice(name=e.question[:100], value=e.id) for e in bot.faq_for(interaction.guild_id).search(current)[:25]]
 
     @tree.command(name="progress", description="Live decompilation progress from openrac.dev")
     @app_commands.describe(game="Leave empty for every game")
@@ -215,21 +252,6 @@ def add_commands(bot: FaqBot) -> None:
         )
         embed.set_footer(text="Code decompiled, not how playable a game is · openrac.dev")
         await interaction.followup.send(embed=embed)
-
-    @tree.command(name="autoanswer", description="Turn unprompted FAQ answers on or off in this channel")
-    @app_commands.describe(on="True: answer common questions here without being asked")
-    @app_commands.default_permissions(manage_messages=True)
-    @app_commands.guild_only()
-    async def autoanswer_command(interaction: discord.Interaction, on: bool) -> None:
-        bot.channels.set(interaction.channel_id, on)
-        text = "I'll answer common questions in this channel." if on else "I'll stay quiet here unless someone asks me."
-        await interaction.response.send_message(text, ephemeral=True)
-
-    @tree.context_menu(name="Answer from FAQ")
-    @app_commands.default_permissions(manage_messages=True)
-    @app_commands.guild_only()
-    async def answer_menu(interaction: discord.Interaction, message: discord.Message) -> None:
-        await interaction.response.send_message(view=AnswerPicker(bot, message), ephemeral=True)
 
 
 def load_env(path: Path) -> None:
@@ -245,11 +267,11 @@ def load_env(path: Path) -> None:
 
 def main() -> None:
     load_env(HERE / ".env")
-    token = os.environ.get("DISCORD_TOKEN")
+    token = os.environ.pop("DISCORD_TOKEN", None)  # nothing else needs to see it
     if not token:
         raise SystemExit("No token found. Put DISCORD_TOKEN=your-token in a file named .env next to bot.py (see README.md).")
     data = Path(os.environ.get("DATA_DIR", HERE / "data"))
-    bot = FaqBot(Faq.load(HERE / "faq.toml"), AutoChannels(data / "auto_channels.json"))
+    bot = FaqBot(Faq.load(HERE / "faq.toml"), Store(data), data)
     bot.run(token, root_logger=True)
 
 

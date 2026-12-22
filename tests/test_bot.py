@@ -9,8 +9,10 @@ import pytest
 from aiohttp import web, ClientSession
 
 import progress
-from bot import AnswerPicker, AutoChannels, FaqBot, link_channels, load_env, remove_view
+from bot import FaqBot, link_channels, load_env, remove_view
 from faq import Faq
+from staff import AnswerPicker
+from store import Store
 
 ROOT = Path(__file__).parent.parent
 FAQ = Faq.load(ROOT / "faq.toml")
@@ -131,7 +133,7 @@ def test_env_file(tmp_path, monkeypatch):
 
 
 def make_bot(tmp_path):
-    return FaqBot(FAQ, AutoChannels(tmp_path / "channels.json"))
+    return FaqBot(FAQ, Store(tmp_path), tmp_path)
 
 
 def run(coro):
@@ -181,7 +183,7 @@ def test_progress_client_caches_and_survives_an_outage():
 
 def message(content, channel=1, parent=None, reference=None, mentions=(), bot=False):
     return SimpleNamespace(
-        content=content, author=SimpleNamespace(id=7, bot=bot), guild=SimpleNamespace(channels=[]), reference=reference,
+        content=content, author=SimpleNamespace(id=7, bot=bot), guild=SimpleNamespace(id=5, channels=[]), reference=reference,
         channel=SimpleNamespace(id=channel, parent_id=parent), mentions=list(mentions), reply=AsyncMock(),
     )
 
@@ -191,7 +193,7 @@ def test_when_the_bot_speaks(tmp_path, monkeypatch):
         bot = make_bot(tmp_path)
         me = object()
         monkeypatch.setattr(FaqBot, "user", property(lambda self: me))
-        bot.channels.set(1, True)
+        bot.store.set_auto(1, True)
 
         async def replies(msg):
             await bot.on_message(msg)
@@ -206,8 +208,8 @@ def test_when_the_bot_speaks(tmp_path, monkeypatch):
         assert await replies(message(q, channel=9, parent=1)) == 1  # a thread in a switched-on channel
         assert await replies(message(q, channel=2, mentions=[me])) == 1
         assert await replies(message("tell me a joke", channel=2, mentions=[me])) == 1
-        assert AutoChannels(tmp_path / "channels.json").ids == {1}
-        bot.channels.set(1, False)
+        assert Store(tmp_path).auto_channels == {1}
+        bot.store.set_auto(1, False)
         assert await replies(message("is this official?")) == 0
     run(go())
 
@@ -215,8 +217,8 @@ def test_when_the_bot_speaks(tmp_path, monkeypatch):
 def test_moderator_picker_and_remove_button(tmp_path):
     async def go():
         bot = make_bot(tmp_path)
-        picker = AnswerPicker(bot, message("where can I get the iso"))
-        assert picker.pick.options[0].value == "game-files"
-        assert len(picker.pick.options) == len(FAQ.entries) <= 25
+        picker = AnswerPicker(bot, FAQ, message("where can I get the iso"))
+        assert picker.children[0].options[0].value == "game-files"
+        assert sum(len(m.options) for m in picker.children) == len(FAQ.entries)
         assert remove_view(42).children[0].custom_id == "faq:remove:42"
     run(go())
