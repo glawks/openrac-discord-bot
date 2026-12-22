@@ -232,10 +232,22 @@ def add_commands(bot: FaqBot) -> None:
         await interaction.response.send_message(view=AnswerPicker(bot, message), ephemeral=True)
 
 
+def load_env(path: Path) -> None:
+    """Reads NAME=value lines from .env. Variables that are already set win."""
+    if not path.exists():
+        return
+    # utf-8-sig: Windows editors may put a byte order mark at the start.
+    for line in path.read_text(encoding="utf-8-sig").splitlines():
+        name, found, value = line.partition("=")
+        if found and not name.lstrip().startswith("#"):
+            os.environ.setdefault(name.strip(), value.strip().strip("\"'"))
+
+
 def main() -> None:
+    load_env(HERE / ".env")
     token = os.environ.get("DISCORD_TOKEN")
     if not token:
-        raise SystemExit("Set DISCORD_TOKEN to the bot's token (see README.md).")
+        raise SystemExit("No token found. Put DISCORD_TOKEN=your-token in a file named .env next to bot.py (see README.md).")
     data = Path(os.environ.get("DATA_DIR", HERE / "data"))
     bot = FaqBot(Faq.load(HERE / "faq.toml"), AutoChannels(data / "auto_channels.json"))
     bot.run(token, root_logger=True)

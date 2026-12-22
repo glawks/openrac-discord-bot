@@ -44,12 +44,17 @@ cp .env.example .env      # then put the token in .env
 docker compose up -d --build
 ```
 
-Without Docker, use Python 3.11 or newer:
+Without Docker, install Python 3.11 or newer and run these in the bot's folder. They work in
+PowerShell on Windows too:
 
 ```sh
-pip install -r requirements.txt
-DISCORD_TOKEN=... python bot.py
+cp .env.example .env      # then put the token in .env
+python -m pip install -r requirements.txt
+python bot.py
 ```
+
+The bot works for as long as that window stays open. It is ready when it prints `signed in as ...`;
+press Ctrl+R in Discord if the commands don't show.
 
 The channels chosen with `/autoanswer` are kept in `DATA_DIR` (the `data` volume in Docker, `data/`
 otherwise).

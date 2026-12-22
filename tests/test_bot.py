@@ -9,7 +9,7 @@ import pytest
 from aiohttp import web, ClientSession
 
 import progress
-from bot import AnswerPicker, AutoChannels, FaqBot, link_channels, remove_view
+from bot import AnswerPicker, AutoChannels, FaqBot, link_channels, load_env, remove_view
 from faq import Faq
 
 ROOT = Path(__file__).parent.parent
@@ -118,6 +118,16 @@ def test_channel_links():
     assert "<#2>" in link_channels(text, guild("general", "open-ticket"))
     assert "<#1>" in link_channels(text, guild("🎫-open-ticket"))
     assert "#open-ticket" in link_channels(text, guild("general")) and "{" not in link_channels(text, None)
+
+
+def test_env_file(tmp_path, monkeypatch):
+    monkeypatch.setenv("KEPT", "shell")
+    monkeypatch.setenv("DISCORD_TOKEN", "")
+    monkeypatch.delenv("DISCORD_TOKEN")
+    (tmp_path / ".env").write_text('# note=1\nDISCORD_TOKEN="a=b"\nKEPT=file\n', encoding="utf-8-sig")
+    load_env(tmp_path / ".env")
+    import os
+    assert os.environ["DISCORD_TOKEN"] == "a=b" and os.environ["KEPT"] == "shell"
 
 
 def make_bot(tmp_path):
