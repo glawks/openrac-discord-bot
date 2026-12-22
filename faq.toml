@@ -105,7 +105,7 @@ link = "https://openrac.dev/install"
 progress = true
 answer = """
 **Playable:** Ratchet & Clank and Going Commando.
-**Early development build:** Up Your Arsenal. It runs, but expect missing pieces.
+**Being worked on now:** Up Your Arsenal. The dev team is working on the port.
 **Not playable yet:** Deadlocked, Size Matters and Secret Agent Clank.
 
 The numbers below are decompilation progress. A high number does not mean a game is playable.
