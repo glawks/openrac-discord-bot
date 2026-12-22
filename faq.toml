@@ -1,0 +1,316 @@
+# The bot's answers. Edit this file and restart the bot to change them.
+#
+# Each [[faq]] entry has:
+#   id        short name, unique
+#   question  shown in /faq and as the answer's title
+#   answer    Discord Markdown
+#   link      optional: the page behind the title
+#   progress  optional: true adds live numbers from openrac.dev under the answer
+#   triggers  what the bot listens for in auto-answer channels. A trigger fires when the message is a
+#             question holding ALL of its words, in any order. "a|b" means either word, "play*" means
+#             any word starting with play. GAME stands for any game's name (see faq.py).
+
+[[faq]]
+id = "decomp-vs-recomp"
+question = "What is the difference between a decomp and a static recomp?"
+link = "https://openrac.dev/#how"
+answer = """
+**Decompilation:** people rewrite the game's machine code as readable C. In a *matching* decomp, each function must compile back to exactly the same bytes as the original. It is slow, but you end up with source code you can study, fix, mod and port.
+
+**Static recompilation:** a tool translates the machine code into code a PC can run, automatically. It is much faster to get a game running, but the output is hard to read and is not a reconstruction of the source.
+
+**OpenRAC is a matching decompilation project.** The native PC port is built from the decompiled code.
+"""
+triggers = [
+  "decomp*|decomps recomp*|recomps",
+  "difference|vs|versus|mean|means|what|whats recomp*",
+  "what|whats|mean|means decomp|decompilation|decompiling is|a|mean|means",
+  "why|just|use|using|better recomp|recompile|recompilation do|use|using|better|not",
+  "is|this|openrac recomp|recompilation|recompiled",
+]
+
+[[faq]]
+id = "what-is-openrac"
+question = "What is OpenRAC?"
+link = "https://openrac.dev"
+answer = """
+A fan-run home for the projects decompiling the PlayStation 2 Ratchet & Clank games, and for the native PC port built from that code. It runs on Windows, Linux, macOS and Android, using your own disc and no emulator.
+
+The code is public at <https://git.openrac.dev/OpenRAC>.
+"""
+triggers = [
+  "what|whats openrac is|whats",
+  "is|where|whats source|repo|github open|code|public|link|the",
+]
+
+[[faq]]
+id = "features"
+question = "Does it support high frame rates, widescreen and controllers?"
+link = "https://git.openrac.dev/OpenRAC/OpenRAC/src/branch/develop/docs/port/SETTINGS.md"
+answer = """
+**Frame rate:** follows your display by default. You can also pick a number up to 360, unlimited, or the original rate.
+**Widescreen:** 16:9, 16:10, 21:9, 32:9 or a custom shape.
+**Controls:** gamepads work, and Ratchet & Clank and Going Commando have built-in keyboard and mouse controls.
+"""
+triggers = [
+  "does|can|is|will|how|what|there|support* fps|60fps|120fps|144fps|framerate|widescreen|ultrawide",
+  "does|can|is|will|how support*|work|works|use|play|with controller|controllers|gamepad|keyboard|mouse|dualsense|dualshock",
+]
+
+[[faq]]
+id = "progress"
+question = "How far along are the decomps?"
+link = "https://openrac.dev/#progress"
+progress = true
+answer = "Live numbers from openrac.dev. They show how much of each game's code is **decompiled**, which is not the same as how playable it is."
+triggers = [
+  "progress|percent|percentage|status GAME|decomp*|port|ports|openrac",
+  "how far|close|done|complete|finished GAME|decomp*|port",
+  "is|are GAME|decomp*|port done|finished|complete|completed",
+]
+
+[[faq]]
+id = "percent"
+question = "What do \"matched\" and the percentages mean?"
+link = "https://openrac.dev/#progress"
+answer = """
+A function is **matched** when the rewritten code compiles to exactly the same bytes as the original game.
+
+The percentage is matched bytes of code out of all code bytes in that project. It is weighted by size, because small functions tend to get matched first. That is why a game can have most of its *functions* done but a much lower *code* percentage.
+"""
+triggers = [
+  "what|whats matched|matching mean|means|is",
+  "what|whats percent|percentage|percentages|% mean|means",
+]
+
+[[faq]]
+id = "eta"
+question = "When will the next game be ready?"
+link = "https://openrac.dev/#progress"
+progress = true
+answer = "We don't have a date to give. OpenRAC is made by volunteers, and the work is hard to predict. The live progress below is the best guide to where each decomp is."
+triggers = [
+  "when GAME|port|ports|release|released|ready|playable|finished|done|next will|is|are|does|can|be|release|coming|out",
+  "eta|etas",
+  "when GAME",
+  "any|whats news|update|updates GAME|port|ports",
+  "release date",
+  "how long until|till|before|left|take",
+]
+
+[[faq]]
+id = "playable"
+question = "Which games can I play right now?"
+link = "https://openrac.dev/install"
+progress = true
+answer = """
+**Playable:** Ratchet & Clank and Going Commando.
+**Early development build:** Up Your Arsenal. It runs, but expect missing pieces.
+**Not playable yet:** Deadlocked, Size Matters and Secret Agent Clank.
+
+The numbers below are decompilation progress. A high number does not mean a game is playable.
+"""
+triggers = [
+  "what|which|whats games|game playable|play|supported|work|works|available",
+  "is|are|can GAME playable|play|run|runs|work|works|working|out|available",
+]
+
+[[faq]]
+id = "decompiled-not-playable"
+question = "Why isn't a game playable if its decomp is at 100%?"
+progress = true
+answer = """
+Decompiling a game and porting it are two different jobs.
+
+The decomp gives us source code that still expects PlayStation 2 hardware. The port then has to replace what the hardware did, such as graphics, sound, controls, saving and loading, and then every level needs testing. That work continues after the decomp reaches 100%.
+"""
+triggers = [
+  "100|100%|complete|finished|done why|but not|isnt|cant|playable|play|port",
+  "why not|isnt|cant|arent playable|play|ported decomp*|100|100%|complete|finished",
+]
+
+[[faq]]
+id = "install"
+question = "How do I download and play it?"
+link = "https://openrac.dev/install"
+answer = """
+1. Download the launcher from **<https://openrac.dev/install>** and install it.
+2. Open it and pick the folder with your own disc images (`.iso` or `.chd`).
+3. Let it set the game up, then press **Play**.
+
+You need your own copy of the game. The launcher never downloads one.
+"""
+triggers = [
+  "how|where download|install|setup|get launcher|openrac|port|game|games|this|it",
+  "how|where play GAME|openrac|port|pc",
+  "where|link|have download|launcher|installer",
+]
+
+[[faq]]
+id = "game-files"
+question = "Where do I get the game files, ISO or ROM?"
+link = "https://openrac.dev/#faq"
+answer = """
+From a disc you own. OpenRAC includes no game files, so you need to make a disc image (`.iso`) of your own Ratchet & Clank disc.
+
+**Please don't ask for, share or link game files here.** That includes ISOs, ROMs, dumps and extracted assets.
+"""
+triggers = [
+  "where|how|anyone|link|send|got|have|download|get iso|isos|rom|roms|chd",
+  "need|require|requires|own|buy iso|isos|rom|disc|disk|copy",
+  "can|could use|play rom|roms|pirated|internet",
+  "is|this free",
+]
+
+[[faq]]
+id = "disc-versions"
+question = "Which disc versions and regions work?"
+link = "https://git.openrac.dev/OpenRAC/OpenRAC/src/branch/develop/baserom/README.md"
+answer = """
+**Ratchet & Clank:** Europe (PAL) and North America (NTSC-U). The first PAL pressing (v1.00) and the Japanese disc are supported by newer builds, but have had little testing by players.
+**Going Commando:** USA v1.01, USA v2.00 (Greatest Hits) and Europe (*Locked and Loaded*).
+
+The file name doesn't matter, because the launcher recognises the disc itself. If yours isn't recognised, compare its checksum with the list linked in the title.
+"""
+triggers = [
+  "pal|ntsc|region|regions|japanese|european|greatest iso|disc|disk|version|versions|work|works|supported|support|use|hits",
+  "which|what version|versions|iso|disc|region need|needed|use|work|works|supported|support|should",
+  "iso|disc|disk|chd not|isnt|wont|doesnt recognised|recognized|detected|found|work|working|detect|recognise|recognize",
+]
+
+[[faq]]
+id = "platforms"
+question = "What does it run on?"
+link = "https://openrac.dev/install"
+answer = """
+**Windows:** 10 or 11, 64-bit.
+**Linux:** Ubuntu 22.04, Debian 12, Fedora 36, SteamOS or newer, on x86-64 or ARM64. That includes Steam Deck.
+**macOS:** Apple silicon (M1 or newer).
+**Android:** Android 9 or newer, 64-bit ARM, with a Mali or Adreno GPU that has OpenGL ES 3.2.
+
+There is no iPhone or iPad download on the install page.
+"""
+triggers = [
+  "steam|steamdeck|deck|linux|mac|macos|macbook|android|phone|mobile|ios|iphone|ipad|switch|xbox|windows|arm work|works|run|runs|support|supported|on|for|version|available|can|does|will",
+  "system|minimum|recommended|pc|what requirements|specs|reqs",
+  "my|a pc|laptop|gpu run|handle|good|enough",
+]
+
+[[faq]]
+id = "emulator"
+question = "Is this an emulator? How is it different from PCSX2?"
+link = "https://git.openrac.dev/OpenRAC/OpenRAC/src/branch/develop/docs/port/README.md"
+answer = "No. An emulator imitates a PlayStation 2 and runs the original program on it. OpenRAC compiles the game's decompiled code for your PC and draws it with its own renderer, so there is no PlayStation 2 being emulated."
+triggers = [
+  "is|this|openrac emulator|emulation|emulated|emulating",
+  "difference|different|vs|versus|better|over|instead|compared|why pcsx2|emulator|emulation|emulating",
+]
+
+[[faq]]
+id = "mods"
+question = "Can I use or make mods?"
+link = "https://openrac.dev/mods"
+answer = """
+**Use mods:** browse <https://openrac.dev/mods> and press **Install**. The launcher adds the mod with everything it needs.
+**Make mods:** start with the [mod SDK docs](https://openrac.dev/mods/docs). For levels, use the [OpenRAC Editor](https://git.openrac.dev/OpenRAC/openrac-editor).
+"""
+triggers = [
+  "how|where|can|are|does|any mods|modding",
+  "how|where|can make|install|use|add mod",
+  "level|map editor is|how|where|does|can",
+  "how|can|where texture|textures|level|levels|map|maps pack|packs|make|edit|editor|custom|install",
+]
+
+[[faq]]
+id = "antivirus"
+question = "Why does my antivirus flag OpenRAC?"
+link = "https://git.openrac.dev/OpenRAC/OpenRAC/src/branch/develop/docs/port/ANTIVIRUS.md"
+answer = """
+OpenRAC's Windows files are not code signed, and some antivirus programs flag new unsigned files by guesswork. Names like `Gen:Variant` or "potentially unwanted application" usually mean a guess.
+
+First make sure you downloaded it from <https://openrac.dev/install>. The guide linked in the title explains how to restore the file and report the false positive.
+"""
+triggers = [
+  "virus|viruses|malware|trojan|antivirus|defender|bitdefender|smartscreen|quarantined|quarantine",
+  "windows protected pc|computer",
+  "is|this|it safe download|install|openrac|launcher|run",
+]
+
+[[faq]]
+id = "report-bug"
+question = "The game crashed or I found a bug. What do I do?"
+link = "https://github.com/OpenRAC/OpenRAC/issues"
+answer = """
+Open the game's page in the launcher and choose **Copy report**, or **Save report** for a `.zip`. Older sessions are under **Help**. Your saves are kept.
+
+Post the report with your system, your disc's region, and what you were doing when it happened. **Detailed logs** makes the game write more if someone asks for it.
+"""
+triggers = [
+  "how|where|what|who report|submit|send bug|bugs|crash|crashes|issue|issues|log|logs",
+  "why|how|help|anyone|does|keeps|keep crash|crashes|crashing|crashed",
+  "where log|logs",
+]
+
+[[faq]]
+id = "saves"
+question = "Can I bring my saves over from PCSX2?"
+link = "https://git.openrac.dev/OpenRAC/OpenRAC/src/branch/develop/launcher/README.md"
+answer = "Yes. In the launcher, use **Import saves from PCSX2**. It takes a PCSX2 memory card (`.ps2` file or folder card) and backs up what was there first. To move saves between devices, use **Export** and **Import** on the Saves panel."
+triggers = [
+  "how|can|where|does|is import|transfer|move|copy|use|convert|bring|export save|saves|savegame|memcard",
+  "where save|saves stored|located|location|folder|are",
+  "pcsx2 save|saves|memcard|memory",
+]
+
+[[faq]]
+id = "multiplayer"
+question = "Is there multiplayer or online play?"
+link = "https://git.openrac.dev/OpenRAC/Server"
+answer = "Up Your Arsenal's online play works over OpenRAC's own server, in that game's development build. It is early, so expect rough edges. You can also host your own server; the title links to it."
+triggers = [
+  "is|does|can|will|how|when|there|has multiplayer|online|coop|co-op",
+]
+
+[[faq]]
+id = "contribute"
+question = "How can I help?"
+link = "https://openrac.dev/#contribute"
+answer = """
+Pick a project at <https://openrac.dev/#contribute> and read its contributing guide. Testing, bug reports, documentation and tooling all help, not only matching functions.
+
+Pull requests go to <https://git.openrac.dev>, where you can sign in with Discord or GitHub.
+
+**One firm rule:** never use leaked code, Sony SDK source or other NDA material, and never upload game files.
+"""
+triggers = [
+  "how|where|can|want contribute|contributing",
+  "how|can|want|wanna|you help i|we|need out|project|decomp*|openrac|start",
+  "how|where learn|start decomp*",
+]
+
+[[faq]]
+id = "other-games"
+question = "What about the PS3 games and the other Ratchet titles?"
+link = "https://openrac.dev/#progress"
+answer = "OpenRAC tracks the PlayStation 2 games, plus Going Mobile. No decompilation of the PS3, PS4 or PS5 games is listed. Any team working on a Ratchet & Clank game is welcome to be listed."
+triggers = [
+  "ps3|ps4|ps5|tod|acit|nexus|rift decomp*|port|ported|ports|openrac|games|apart|be|supported",
+  "tools|crack|quest|full|future destruction|time|booty|frontal|assault port|ported|decomp*|openrac|supported",
+]
+
+[[faq]]
+id = "opengoal"
+question = "How is this related to OpenGOAL (Jak and Daxter)?"
+link = "https://openrac.dev/#faq"
+answer = "They are separate projects with the same spirit. OpenGOAL works on Jak and Daxter, which was written in its own language, GOAL. OpenRAC works on Ratchet & Clank, using byte-matching decompilation to C."
+triggers = ["opengoal", "jak|daxter difference|like|same|related|port|decomp*|openrac"]
+
+[[faq]]
+id = "official"
+question = "Is OpenRAC official?"
+link = "https://git.openrac.dev/OpenRAC/OpenRAC/src/branch/develop/LICENSE.md"
+answer = "No. OpenRAC is an unofficial fan project. It is not affiliated with or endorsed by the owners of Ratchet & Clank, and it includes no game code, assets or binaries."
+triggers = [
+  "is|are|this|openrac official|legal|illegal|affiliated|insomniac|sony",
+  "sony|insomniac dmca|takedown|sue|shut|cease",
+]

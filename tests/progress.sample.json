@@ -1,0 +1,241 @@
+{
+ "about": "Progress of the community decompilation projects of the Ratchet & Clank series, as shown on openrac.dev.",
+ "measure": "code: bytes of code verified identical to the retail build, out of all code bytes the project counts (the figure ByteMatch shows). data: the same for the game's data, null where the project's report does not measure it. functions: null where the project does not publish that count.",
+ "projects": [
+  {
+   "id": "rac1",
+   "game": "Ratchet & Clank",
+   "year": 2002,
+   "platform": "PlayStation 2",
+   "region": "PAL",
+   "phase": "active",
+   "maintainers": [
+    "Lynder063",
+    "keros"
+   ],
+   "repository": "https://git.openrac.dev/OpenRAC/rac1-decomp",
+   "contributing": "https://git.openrac.dev/OpenRAC/rac1-decomp/src/branch/main/CONTRIBUTING.md",
+   "progress": {
+    "codePercent": 100,
+    "code": {
+     "done": 3713584,
+     "total": 3713584
+    },
+    "dataPercent": 100,
+    "data": {
+     "done": 12443460,
+     "total": 12443460
+    },
+    "functions": {
+     "done": 5118,
+     "total": 5118
+    },
+    "source": "progress/report.json",
+    "snapshot": false
+   }
+  },
+  {
+   "id": "rac1us",
+   "game": "Ratchet & Clank",
+   "year": 2002,
+   "platform": "PlayStation 2",
+   "region": "NTSC-U",
+   "phase": "active",
+   "maintainers": [
+    "nickyy00",
+    "pezzadev"
+   ],
+   "repository": "https://github.com/lombyte-project/Lombyte",
+   "contributing": "https://github.com/lombyte-project/Lombyte/blob/main/CONTRIBUTING.md",
+   "progress": {
+    "codePercent": 100,
+    "code": {
+     "done": 3547932,
+     "total": 3547932
+    },
+    "dataPercent": 77.19,
+    "data": {
+     "done": 9597496,
+     "total": 12433372
+    },
+    "functions": {
+     "done": 4244,
+     "total": 4244
+    },
+    "source": "progress/report.json",
+    "snapshot": false
+   }
+  },
+  {
+   "id": "gc",
+   "game": "Going Commando",
+   "year": 2003,
+   "platform": "PlayStation 2",
+   "region": null,
+   "phase": "active",
+   "maintainers": [
+    "llesieur99",
+    "Lynder063",
+    "keros"
+   ],
+   "repository": "https://git.openrac.dev/OpenRAC/rac2-decomp",
+   "contributing": "https://git.openrac.dev/OpenRAC/rac2-decomp/src/branch/master/CONTRIBUTING.md",
+   "progress": {
+    "codePercent": 100,
+    "code": {
+     "done": 5524052,
+     "total": 5524052
+    },
+    "dataPercent": null,
+    "data": null,
+    "functions": {
+     "done": 8527,
+     "total": 8527
+    },
+    "source": "progress/report.json",
+    "snapshot": false
+   }
+  },
+  {
+   "id": "uya",
+   "game": "Up Your Arsenal",
+   "year": 2004,
+   "platform": "PlayStation 2",
+   "region": "PAL",
+   "phase": "active",
+   "maintainers": [
+    "Lynder063",
+    "keros"
+   ],
+   "repository": "https://git.openrac.dev/OpenRAC/rac3-decomp",
+   "contributing": "https://git.openrac.dev/OpenRAC/rac3-decomp/src/branch/master/CONTRIBUTING.md",
+   "progress": {
+    "codePercent": 100,
+    "code": {
+     "done": 8222792,
+     "total": 8222792
+    },
+    "dataPercent": null,
+    "data": null,
+    "functions": {
+     "done": 20033,
+     "total": 20033
+    },
+    "source": "progress/report.json",
+    "snapshot": false
+   }
+  },
+  {
+   "id": "deadlocked",
+   "game": "Ratchet: Deadlocked",
+   "year": 2005,
+   "platform": "PlayStation 2",
+   "region": "NTSC-U",
+   "phase": "active",
+   "maintainers": [
+    "Lynder063"
+   ],
+   "repository": "https://git.openrac.dev/OpenRAC/rac4-decomp",
+   "contributing": "https://git.openrac.dev/OpenRAC/rac4-decomp/src/branch/main/CONTRIBUTING.md",
+   "progress": {
+    "codePercent": 38.24,
+    "code": {
+     "done": 2206948,
+     "total": 5770652
+    },
+    "dataPercent": null,
+    "data": null,
+    "functions": {
+     "done": 12558,
+     "total": 18345
+    },
+    "source": "progress/report.json",
+    "snapshot": false
+   }
+  },
+  {
+   "id": "gm",
+   "game": "Going Mobile",
+   "year": 2005,
+   "platform": "Mobile (J2ME)",
+   "region": null,
+   "phase": "active",
+   "maintainers": [
+    "Clank700"
+   ],
+   "repository": "https://github.com/Clank700/going-mobile-decomp",
+   "contributing": null,
+   "progress": {
+    "codePercent": 100,
+    "code": {
+     "done": 545639,
+     "total": 545639
+    },
+    "dataPercent": null,
+    "data": null,
+    "functions": {
+     "done": 351,
+     "total": 351
+    },
+    "source": "README.md",
+    "snapshot": false
+   }
+  },
+  {
+   "id": "sm",
+   "game": "Size Matters",
+   "year": 2008,
+   "platform": "PlayStation 2",
+   "region": "NTSC-U",
+   "phase": "active",
+   "maintainers": [
+    "llesieur99"
+   ],
+   "repository": "https://git.openrac.dev/OpenRAC/rac5-sm-decomp",
+   "contributing": "https://git.openrac.dev/OpenRAC/rac5-sm-decomp/src/branch/master/CONTRIBUTING.md",
+   "progress": {
+    "codePercent": 30.72,
+    "code": {
+     "done": 1588660,
+     "total": 5171384
+    },
+    "dataPercent": null,
+    "data": null,
+    "functions": {
+     "done": 10050,
+     "total": 14568
+    },
+    "source": "progress/report.json",
+    "snapshot": false
+   }
+  },
+  {
+   "id": "sac",
+   "game": "Secret Agent Clank",
+   "year": 2009,
+   "platform": "PlayStation 2",
+   "region": "NTSC-U",
+   "phase": "active",
+   "maintainers": [
+    "llesieur99"
+   ],
+   "repository": "https://git.openrac.dev/OpenRAC/rac-sac-decomp",
+   "contributing": "https://git.openrac.dev/OpenRAC/rac-sac-decomp/src/branch/main/CONTRIBUTING.md",
+   "progress": {
+    "codePercent": 24.9,
+    "code": {
+     "done": 2029200,
+     "total": 8149900
+    },
+    "dataPercent": null,
+    "data": null,
+    "functions": {
+     "done": 13664,
+     "total": 26744
+    },
+    "source": "progress/report.json",
+    "snapshot": false
+   }
+  }
+ ]
+}

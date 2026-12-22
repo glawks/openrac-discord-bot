@@ -1,0 +1,202 @@
+import asyncio
+import json
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import AsyncMock
+
+import discord
+import pytest
+from aiohttp import web, ClientSession
+
+import progress
+from bot import AnswerPicker, AutoChannels, FaqBot, remove_view
+from faq import Faq
+
+ROOT = Path(__file__).parent.parent
+FAQ = Faq.load(ROOT / "faq.toml")
+SAMPLE = json.loads((Path(__file__).parent / "progress.sample.json").read_text())
+
+
+@pytest.mark.parametrize("text, expected", [
+    ("whats the difference between a decomp and a static recomp?", "decomp-vs-recomp"),
+    ("Is this a recomp or a decomp", "decomp-vs-recomp"),
+    ("what is a decomp?", "decomp-vs-recomp"),
+    ("is this a static recompilation?", "decomp-vs-recomp"),
+    ("how far along is UYA?", "progress"),
+    ("what's the progress on deadlocked", "progress"),
+    ("is the going commando decomp finished?", "progress"),
+    ("what does matched mean?", "percent"),
+    ("hey guys, which games are playable?", "playable"),
+    ("can i play up your arsenal yet?", "playable"),
+    ("is deadlocked playable", "playable"),
+    ("why isn't UYA playable if the decomp is 100%?", "decompiled-not-playable"),
+    ("when will deadlocked be ready?", "eta"),
+    ("any ETA on rac 3", "eta"),
+    ("when is the rac3 port coming out?", "eta"),
+    ("how do I install this?", "install"),
+    ("where do i download the launcher", "install"),
+    ("where can I get the ISO?", "game-files"),
+    ("anyone have a rom?", "game-files"),
+    ("do i need my own copy?", "game-files"),
+    ("does the PAL version work?", "disc-versions"),
+    ("why is my iso not recognised", "disc-versions"),
+    ("does it work on steam deck?", "platforms"),
+    ("will there be an ios version?", "platforms"),
+    ("is this an emulator?", "emulator"),
+    ("why use this instead of pcsx2?", "emulator"),
+    ("are there any mods?", "mods"),
+    ("windows defender says its a virus??", "antivirus"),
+    ("is it safe to download?", "antivirus"),
+    ("game keeps crashing, any help?", "report-bug"),
+    ("how do i report a bug", "report-bug"),
+    ("can i import my pcsx2 save?", "saves"),
+    ("is there multiplayer?", "multiplayer"),
+    ("how can I contribute?", "contribute"),
+    ("will tools of destruction get a port?", "other-games"),
+    ("is this legal?", "official"),
+    ("what is openrac", "what-is-openrac"),
+    ("is the source code public?", "what-is-openrac"),
+    ("does it support 60fps?", "features"),
+    ("does it work with a ps5 controller?", "features"),
+    ("why not just do a static recomp?", "decomp-vs-recomp"),
+    ("when uya?", "eta"),
+    ("any news on the deadlocked port?", "eta"),
+    ("why does it say windows protected your pc", "antivirus"),
+    ("i want to help, where do i start?", "contribute"),
+    ("are you going to do ps3 games", "other-games"),
+    ("will there be a crack in time port?", "other-games"),
+])
+def test_questions_get_the_right_answer(text, expected):
+    entry = FAQ.auto_match(text)
+    assert entry and entry.id == expected
+
+
+@pytest.mark.parametrize("text", [
+    "I love going commando",
+    "just finished the decomp of that function, nice progress",
+    "what's everyone's favourite weapon?",
+    "is anyone around tonight?",
+    "how was your weekend?",
+    "what did you think of the movie?",
+    "lol what",
+    "which planet is the best?",
+    "how do I beat the final boss in rac1?",
+    "where is the gold bolt on novalis?",
+    "can someone review my pull request?",
+    "is it just me or is the music great?",
+    "is the mod team around?",
+    "is this channel for mods?",
+    "does anyone know how to beat drek",
+    "where can I get the ryno in rac1?",
+    "what version of the launcher is everyone on?",
+    "how do i run the build script for rac3?",
+    "why does this function not match",
+    "can someone help me with this puzzle?",
+    "https://example.com/?q=what is a decomp",
+    "how far along is uya? " + "x" * 300,
+])
+def test_chat_is_left_alone(text):
+    assert FAQ.auto_match(text) is None
+
+
+def test_progress_numbers():
+    projects = progress.parse(SAMPLE)
+    assert [p.name for p in progress.select(projects, "rac1")] == ["Ratchet & Clank (PAL)", "Ratchet & Clank (NTSC-U)"]
+    assert [p.id for p in progress.select(projects, "uya")] == ["uya"]
+    assert "38.24%" in progress.render(progress.select(projects, "deadlocked"))
+    nearly = progress.Project("x", "X", None, 999_999, 1_000_000, None, False)
+    assert "99.99%" in progress.render([nearly]) and "░" in progress.render([nearly])
+    empty = progress.Project("x", "X", None, None, None, None, False)
+    assert "No numbers" in progress.render([empty])
+
+
+def make_bot(tmp_path):
+    return FaqBot(FAQ, AutoChannels(tmp_path / "channels.json"))
+
+
+def run(coro):
+    return asyncio.run(coro)
+
+
+def test_every_answer_fits_discords_limits(tmp_path):
+    async def go():
+        bot = make_bot(tmp_path)
+        bot.progress = SimpleNamespace(get=AsyncMock(return_value=(progress.parse(SAMPLE), True)))
+        for entry in FAQ.entries:
+            embed = await bot.answer_embed(entry)
+            assert len(embed.title) <= 256 and len(embed.description) <= 4096
+        for command in bot.tree.get_commands() + bot.tree.get_commands(type=discord.AppCommandType.message):
+            command.to_dict(bot.tree)
+    run(go())
+
+
+def test_progress_client_caches_and_survives_an_outage():
+    async def go():
+        state = {"calls": 0, "up": True}
+
+        async def handler(request):
+            state["calls"] += 1
+            return web.json_response(SAMPLE) if state["up"] else web.Response(status=503)
+
+        app = web.Application()
+        app.router.add_get("/progress.json", handler)
+        runner = web.AppRunner(app)
+        await runner.setup()
+        site = web.TCPSite(runner, "127.0.0.1", 0)
+        await site.start()
+        port = site._server.sockets[0].getsockname()[1]
+        async with ClientSession() as session:
+            client = progress.ProgressClient(session, f"http://127.0.0.1:{port}/progress.json")
+            projects, fresh = await client.get()
+            assert fresh and len(projects) == len(SAMPLE["projects"])
+            await client.get()
+            assert state["calls"] == 1
+            state["up"] = False
+            client._tried = float("-inf")
+            projects, fresh = await client.get()
+            assert projects and not fresh and state["calls"] == 2
+        await runner.cleanup()
+    run(go())
+
+
+def message(content, channel=1, parent=None, reference=None, mentions=(), bot=False):
+    return SimpleNamespace(
+        content=content, author=SimpleNamespace(id=7, bot=bot), guild=object(), reference=reference,
+        channel=SimpleNamespace(id=channel, parent_id=parent), mentions=list(mentions), reply=AsyncMock(),
+    )
+
+
+def test_when_the_bot_speaks(tmp_path, monkeypatch):
+    async def go():
+        bot = make_bot(tmp_path)
+        me = object()
+        monkeypatch.setattr(FaqBot, "user", property(lambda self: me))
+        bot.channels.set(1, True)
+
+        async def replies(msg):
+            await bot.on_message(msg)
+            return msg.reply.await_count
+
+        q = "is this an emulator?"
+        assert await replies(message(q, channel=2)) == 0            # channel not switched on
+        assert await replies(message(q, bot=True)) == 0
+        assert await replies(message(q, reference=object())) == 0   # people talking to each other
+        assert await replies(message(q)) == 1
+        assert await replies(message(q)) == 0                       # cooldown
+        assert await replies(message(q, channel=9, parent=1)) == 1  # a thread in a switched-on channel
+        assert await replies(message(q, channel=2, mentions=[me])) == 1
+        assert await replies(message("tell me a joke", channel=2, mentions=[me])) == 1
+        assert AutoChannels(tmp_path / "channels.json").ids == {1}
+        bot.channels.set(1, False)
+        assert await replies(message("is this official?")) == 0
+    run(go())
+
+
+def test_moderator_picker_and_remove_button(tmp_path):
+    async def go():
+        bot = make_bot(tmp_path)
+        picker = AnswerPicker(bot, message("where can I get the iso"))
+        assert picker.pick.options[0].value == "game-files"
+        assert len(picker.pick.options) == len(FAQ.entries) <= 25
+        assert remove_view(42).children[0].custom_id == "faq:remove:42"
+    run(go())
