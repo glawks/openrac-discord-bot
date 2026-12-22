@@ -9,7 +9,7 @@ import pytest
 from aiohttp import web, ClientSession
 
 import progress
-from bot import AnswerPicker, AutoChannels, FaqBot, remove_view
+from bot import AnswerPicker, AutoChannels, FaqBot, link_channels, remove_view
 from faq import Faq
 
 ROOT = Path(__file__).parent.parent
@@ -49,6 +49,7 @@ SAMPLE = json.loads((Path(__file__).parent / "progress.sample.json").read_text()
     ("is it safe to download?", "antivirus"),
     ("game keeps crashing, any help?", "report-bug"),
     ("how do i report a bug", "report-bug"),
+    ("where do i open a ticket?", "report-bug"),
     ("can i import my pcsx2 save?", "saves"),
     ("is there multiplayer?", "multiplayer"),
     ("how can I contribute?", "contribute"),
@@ -110,6 +111,15 @@ def test_progress_numbers():
     assert "No numbers" in progress.render([empty])
 
 
+def test_channel_links():
+    def guild(*names):
+        return SimpleNamespace(channels=[SimpleNamespace(id=i, name=n) for i, n in enumerate(names, 1)])
+    text = FAQ.by_id["report-bug"].answer
+    assert "<#2>" in link_channels(text, guild("general", "open-ticket"))
+    assert "<#1>" in link_channels(text, guild("🎫-open-ticket"))
+    assert "#open-ticket" in link_channels(text, guild("general")) and "{" not in link_channels(text, None)
+
+
 def make_bot(tmp_path):
     return FaqBot(FAQ, AutoChannels(tmp_path / "channels.json"))
 
@@ -161,7 +171,7 @@ def test_progress_client_caches_and_survives_an_outage():
 
 def message(content, channel=1, parent=None, reference=None, mentions=(), bot=False):
     return SimpleNamespace(
-        content=content, author=SimpleNamespace(id=7, bot=bot), guild=object(), reference=reference,
+        content=content, author=SimpleNamespace(id=7, bot=bot), guild=SimpleNamespace(channels=[]), reference=reference,
         channel=SimpleNamespace(id=channel, parent_id=parent), mentions=list(mentions), reply=AsyncMock(),
     )
 

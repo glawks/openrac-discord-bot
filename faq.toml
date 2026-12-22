@@ -3,7 +3,7 @@
 # Each [[faq]] entry has:
 #   id        short name, unique
 #   question  shown in /faq and as the answer's title
-#   answer    Discord Markdown
+#   answer    Discord Markdown. {#channel-name} becomes a link to that channel
 #   link      optional: the page behind the title
 #   progress  optional: true adds live numbers from openrac.dev under the answer
 #   triggers  what the bot listens for in auto-answer channels. A trigger fires when the message is a
@@ -239,16 +239,16 @@ triggers = [
 [[faq]]
 id = "report-bug"
 question = "The game crashed or I found a bug. What do I do?"
-link = "https://github.com/OpenRAC/OpenRAC/issues"
 answer = """
-Open the game's page in the launcher and choose **Copy report**, or **Save report** for a `.zip`. Older sessions are under **Help**. Your saves are kept.
+Open a ticket in {#open-ticket}. Say what system you're on, your disc's region, and what you were doing when it happened.
 
-Post the report with your system, your disc's region, and what you were doing when it happened. **Detailed logs** makes the game write more if someone asks for it.
+If it crashed, add the crash report: open the game's page in the launcher and choose **Copy report**, or **Save report** for a `.zip`. Older sessions are under **Help**. Your saves are kept. **Detailed logs** makes the game write more if someone asks for it.
 """
 triggers = [
   "how|where|what|who report|submit|send bug|bugs|crash|crashes|issue|issues|log|logs",
   "why|how|help|anyone|does|keeps|keep crash|crashes|crashing|crashed",
   "where log|logs",
+  "how|where|can open|make|create|submit ticket|tickets",
 ]
 
 [[faq]]

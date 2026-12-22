@@ -66,6 +66,18 @@ class RemoveButton(
         await interaction.delete_original_response()
 
 
+def link_channels(text: str, guild: discord.Guild | None) -> str:
+    """Turns {#name} into a clickable channel, or plain #name when the server has no such channel."""
+    def link(match: re.Match[str]) -> str:
+        name = match[1]
+        channels = guild.channels if guild else []
+        # Servers often decorate names ("🎫-open-ticket"), so accept an ending when nothing matches exactly.
+        found = discord.utils.get(channels, name=name) or next((c for c in channels if c.name.endswith(name)), None)
+        return f"<#{found.id}>" if found else f"#{name}"
+
+    return re.sub(r"\{#([^}\s]+)\}", link, text)
+
+
 def remove_view(asker: int) -> discord.ui.View:
     view = discord.ui.View(timeout=None)
     view.add_item(RemoveButton(asker))
@@ -90,7 +102,7 @@ class AnswerPicker(discord.ui.View):
     async def pick(self, interaction: discord.Interaction, select_: discord.ui.Select) -> None:
         await interaction.response.defer()
         entry = self.bot.faq.by_id[select_.values[0]]
-        embed = await self.bot.answer_embed(entry, self.target.content)
+        embed = await self.bot.answer_embed(entry, self.target.content, interaction.guild)
         try:
             await self.target.reply(embed=embed, view=remove_view(self.target.author.id), mention_author=True)
             text = "Posted."
@@ -135,8 +147,8 @@ class FaqBot(discord.Client):
         text = render(select(projects, game))
         return text if fresh else f"{text}\n-# openrac.dev isn't answering, so these are the last numbers I saw."
 
-    async def answer_embed(self, entry: Entry, asked: str = "") -> discord.Embed:
-        text = entry.answer
+    async def answer_embed(self, entry: Entry, asked: str = "", guild: discord.Guild | None = None) -> discord.Embed:
+        text = link_channels(entry.answer, guild)
         if entry.progress:
             text += "\n\n" + await self.progress_text(find_game(asked))
         embed = discord.Embed(title=entry.question, url=entry.link, description=text, colour=GOLD)
@@ -168,7 +180,7 @@ class FaqBot(discord.Client):
                 return
             if not mentioned and not self._cooled_down(message.channel.id, entry):
                 return
-            embed = await self.answer_embed(entry, message.content)
+            embed = await self.answer_embed(entry, message.content, message.guild)
             await message.reply(embed=embed, view=remove_view(message.author.id), mention_author=False)
         except discord.HTTPException as e:
             log.warning("could not answer in channel %s: %s", message.channel.id, e)
@@ -186,7 +198,7 @@ def add_commands(bot: FaqBot) -> None:
             await interaction.response.send_message("I don't have an answer for that. Try fewer words.", ephemeral=True)
             return
         await interaction.response.defer()
-        await interaction.followup.send(embed=await bot.answer_embed(entry, question))
+        await interaction.followup.send(embed=await bot.answer_embed(entry, question, interaction.guild))
 
     @faq_command.autocomplete("question")
     async def faq_choices(interaction: discord.Interaction, current: str) -> list[app_commands.Choice[str]]:
