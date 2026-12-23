@@ -240,6 +240,8 @@ def add_commands(bot: FaqBot) -> None:
     async def on_error(interaction: discord.Interaction, error: app_commands.AppCommandError) -> None:
         if isinstance(error, NotStaff):
             text = "Only moderators can use this. It needs Manage Messages for the whole server."
+        elif isinstance(error, app_commands.CommandOnCooldown):
+            text = f"That's a lot at once. Try again in {error.retry_after:.0f} seconds."
         else:
             log.error("command failed", exc_info=error)
             text = "Something went wrong. The bot's log has the details."

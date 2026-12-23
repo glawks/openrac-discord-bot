@@ -15,6 +15,7 @@ from discord import app_commands
 from discord.ext import tasks
 
 import panel
+import pins
 import schedule
 import staff
 from checks import clean_question, on_topic
@@ -92,6 +93,7 @@ class FaqBot(discord.Client):
         self.scheduler = schedule.Scheduler(self, folder)
         schedule.add_commands(self, self.scheduler)
         panel.add_commands(self)
+        pins.add_commands(self)
 
     async def setup_hook(self) -> None:
         self._http = aiohttp.ClientSession(headers={"User-Agent": "openrac-discord-bot"})

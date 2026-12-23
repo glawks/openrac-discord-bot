@@ -13,6 +13,9 @@ MISSED_MAX = 200  # per server
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS auto_channels (channel_id INTEGER PRIMARY KEY);
+CREATE TABLE IF NOT EXISTS pin_forums (channel_id INTEGER PRIMARY KEY);
+-- Pins made through the bot, so people can only unpin their own.
+CREATE TABLE IF NOT EXISTS pins (message_id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL);
 -- Every edit is a new row and stays, so there is a record of who changed what. The newest row that
 -- wasn't undone is the current answer.
 CREATE TABLE IF NOT EXISTS edits (
@@ -73,17 +76,39 @@ class Store:
             for channel_id in json.loads(old.read_text()):
                 self.set_auto(channel_id, True)
             old.unlink()
-        self.auto_channels = {row[0] for row in self._db.execute("SELECT channel_id FROM auto_channels")}
+        self.auto_channels = self._channels("auto_channels")
+        self.pin_forums = self._channels("pin_forums")
 
     def close(self) -> None:
         self._db.close()
 
-    # Channels with unprompted answers
+    # Channels where something is switched on. A channel's ID is unique across Discord.
+
+    def _channels(self, table: str) -> set[int]:
+        return {row[0] for row in self._db.execute(f"SELECT channel_id FROM {table}")}
+
+    def _set_channel(self, table: str, channel_id: int, on: bool) -> set[int]:
+        sql = f"INSERT OR IGNORE INTO {table} VALUES (?)" if on else f"DELETE FROM {table} WHERE channel_id = ?"
+        self._db.execute(sql, (channel_id,))
+        return self._channels(table)
 
     def set_auto(self, channel_id: int, on: bool) -> None:
-        sql = "INSERT OR IGNORE INTO auto_channels VALUES (?)" if on else "DELETE FROM auto_channels WHERE channel_id = ?"
-        self._db.execute(sql, (channel_id,))
-        self.auto_channels = {row[0] for row in self._db.execute("SELECT channel_id FROM auto_channels")}
+        """Unprompted answers."""
+        self.auto_channels = self._set_channel("auto_channels", channel_id, on)
+
+    def set_pin_forum(self, channel_id: int, on: bool) -> None:
+        """Forums where people may pin in their own threads."""
+        self.pin_forums = self._set_channel("pin_forums", channel_id, on)
+
+    def add_pin(self, message_id: int, user_id: int) -> None:
+        self._db.execute("INSERT OR REPLACE INTO pins VALUES (?, ?)", (message_id, user_id))
+
+    def pinned_by(self, message_id: int) -> int | None:
+        row = self._db.execute("SELECT user_id FROM pins WHERE message_id = ?", (message_id,)).fetchone()
+        return row[0] if row else None
+
+    def forget_pin(self, message_id: int) -> None:
+        self._db.execute("DELETE FROM pins WHERE message_id = ?", (message_id,))
 
     # Edited answers
 

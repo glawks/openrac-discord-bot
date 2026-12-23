@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING
 import discord
 from discord import app_commands
 
+import pins
 from checks import MAX_TRIGGER_COUNT, trigger_problems
 from faq import Entry, Trigger, parse_triggers, write_triggers
 from schedule import PostForm, PostList
@@ -109,7 +110,7 @@ class Home(Page):
         super().__init__(bot, guild_id, note)
         for label, page in (
             ("Answers", Answers), ("Auto-answer channels", Channels), ("Missed questions", Missed),
-            ("Scheduled posts", Scheduled), ("Progress updates", Updates),
+            ("Scheduled posts", Scheduled), ("Progress updates", Updates), ("Thread pins", PinForums),
         ):
             self.add_item(button(label, self._open(page), discord.ButtonStyle.primary))
 
@@ -121,7 +122,9 @@ class Home(Page):
     def text(self) -> str:
         store = self.bot.store
         guild = self.bot.get_guild(self.guild_id)
-        auto = [i for i in store.auto_channels if guild and guild.get_channel_or_thread(i)]
+        auto, forums = (
+            [i for i in ids if guild and guild.get_channel_or_thread(i)] for ids in (store.auto_channels, store.pin_forums)
+        )
         channel = next((c for g, c, _, _ in store.updates() if g == self.guild_id), None)
         posts = store.posts(guild_id=self.guild_id)
         held = sum(bool(p.held) for p in posts)
@@ -131,6 +134,7 @@ class Home(Page):
             f"**Missed questions:** {len(store.missed(self.guild_id, 1000)) or 'none'}",
             f"**Scheduled posts:** {len(posts) or 'none'}" + (f", {held} on hold ⚠️" if held else ""),
             f"**Progress updates:** {f'<#{channel}>' if channel else 'off'}",
+            f"**Forums with thread pins:** {len(forums) or 'none'}",
         ))
 
 
@@ -388,16 +392,26 @@ class Changes(Page):
 
 class Channels(Page):
     title = "Auto-answer channels"
+    about = "In these channels the bot answers common questions without being asked."
+    types = [*TEXT_CHANNELS, discord.ChannelType.forum]
+
+    def current(self) -> set[int]:
+        return self.bot.store.auto_channels
+
+    def set(self, channel_id: int, on: bool) -> None:
+        self.bot.store.set_auto(channel_id, on)
+
+    def warning(self, channel, me: discord.Member) -> str:
+        return ""
 
     def __init__(self, bot: FaqBot, guild_id: int, note: str = ""):
         super().__init__(bot, guild_id, note)
         guild = bot.get_guild(guild_id)
-        found = [guild.get_channel_or_thread(i) for i in sorted(bot.store.auto_channels)] if guild else []
+        found = [guild.get_channel_or_thread(i) for i in sorted(self.current())] if guild else []
         self.on = [c for c in found if c]
-        types = [*TEXT_CHANNELS, discord.ChannelType.forum]
-        self.shown = [c for c in self.on if c.type in types][:25]
+        self.shown = [c for c in self.on if c.type in self.types][:25]
         self.pick = discord.ui.ChannelSelect(
-            placeholder="Choose channels…", channel_types=types, min_values=0, max_values=25,
+            placeholder="Choose channels…", channel_types=self.types, min_values=0, max_values=25,
             default_values=[discord.SelectDefaultValue(id=c.id, type=discord.SelectDefaultValueType.channel) for c in self.shown],
         )
         self.pick.callback = self.save
@@ -406,19 +420,42 @@ class Channels(Page):
 
     def text(self) -> str:
         listed = ", ".join(f"<#{c.id}>" for c in self.on) or "none"
-        return f"In these channels the bot answers common questions without being asked.\n\n**On in:** {listed}"
+        return f"{self.about}\n\n**On in:** {listed}"
 
     async def save(self, interaction: discord.Interaction) -> None:
         chosen, before = {c.id for c in self.pick.values}, {c.id for c in self.shown}
-        refused = False
+        notes = []
         # Only touch what this menu showed, so threads and other servers keep their setting.
         for channel_id in chosen ^ before:
             channel = interaction.guild.get_channel(channel_id)
             if channel is None or not channel.permissions_for(interaction.user).view_channel:
-                refused = True
+                notes.append("I left out a channel you can't see.")
                 continue
-            self.bot.store.set_auto(channel_id, channel_id in chosen)
-        await self.go(interaction, Channels(self.bot, self.guild_id, "I left out channels you can't see." if refused else "Saved."))
+            self.set(channel_id, channel_id in chosen)
+            if channel_id in chosen:
+                notes.append(self.warning(channel, interaction.guild.me))
+        await self.go(interaction, type(self)(self.bot, self.guild_id, "\n".join(filter(None, dict.fromkeys(notes))) or "Saved."))
+
+
+class PinForums(Channels):
+    title = "Thread pins"
+    about = (
+        "In these forums, whoever started a thread can pin messages in it, and unpin what they pinned. They need no "
+        f"permission for it: they right-click or hold a message, then Apps > **{pins.NAME}**."
+    )
+    types = [discord.ChannelType.forum]
+
+    def current(self) -> set[int]:
+        return self.bot.store.pin_forums
+
+    def set(self, channel_id: int, on: bool) -> None:
+        self.bot.store.set_pin_forum(channel_id, on)
+
+    def warning(self, channel, me: discord.Member) -> str:
+        mine = channel.permissions_for(me)
+        if mine.view_channel and mine.pin_messages and mine.read_message_history:
+            return ""
+        return f"⚠️ Saved, but I can't pin in {channel.mention} yet. Give me View Channel, Pin Messages and Read Message History there."
 
 
 class Missed(Page):

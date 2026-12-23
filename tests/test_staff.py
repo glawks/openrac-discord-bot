@@ -124,10 +124,13 @@ def test_only_staff(tmp_path):
         for command in bot.tree.walk_commands():
             if command.qualified_name not in ("faq", "progress") and not hasattr(command, "commands"):
                 assert staff_only in command.checks, command.qualified_name
-        assert staff_only in bot.tree.get_commands(type=discord.AppCommandType.message)[0].checks
+        menus = {m.name: m for m in bot.tree.get_commands(type=discord.AppCommandType.message)}
+        assert staff_only in menus.pop("Answer from FAQ").checks
+        assert list(menus) == ["Pin or unpin"]  # open to everyone; test_pins.py covers who may use it
         for item in bot.tree.get_commands():
-            if item.name not in ("faq", "progress"):
-                assert item.default_permissions == discord.Permissions(manage_messages=True) and item.guild_only
+            assert item.guild_only
+            if item.name not in ("faq", "progress", "Pin or unpin"):
+                assert item.default_permissions == discord.Permissions(manage_messages=True)
         # Losing the role while a form or menu is open
         form = AnswerForm(bot, draft=("Q", "A", "", ""))
         i = interaction(member(staff=False))

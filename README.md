@@ -8,6 +8,7 @@ decompilation progress from [openrac.dev/progress.json](https://openrac.dev/prog
 | Answer a question | everyone | `/faq`, then pick a question or type a few words |
 | Live progress | everyone | `/progress`, for one game or all of them |
 | Ask in chat | everyone | mention the bot with the question |
+| Pin a message in your own forum thread | whoever started it | right-click or hold the message > Apps > **Pin or unpin** |
 | Answer someone's message | moderators | right-click the message > Apps > **Answer from FAQ** |
 | Answer without being asked | moderators | `/autoanswer on:True` in a channel, `on:False` to stop |
 | **Change anything below with buttons** | moderators | `/panel` |
@@ -38,11 +39,12 @@ with its button. The bot never deletes anyone else's messages, and it doesn't wa
 **General Information** page into this link and open it:
 
 ```
-https://discord.com/oauth2/authorize?client_id=APPLICATION_ID&scope=bot+applications.commands&permissions=274878024704
+https://discord.com/oauth2/authorize?client_id=APPLICATION_ID&scope=bot+applications.commands&permissions=2252074691709952
 ```
 
-It asks for View Channels, Send Messages, Send Messages in Threads, Embed Links, Attach Files and
-Read Message History, and nothing else.
+It asks for View Channels, Send Messages, Send Messages in Threads, Embed Links, Attach Files, Read
+Message History and Pin Messages, and nothing else. Discord made Pin Messages its own permission, so a
+bot that was added before this needs it switched on for its role.
 
 **3. Run it** on a machine that stays on. It needs no open ports.
 
@@ -79,6 +81,16 @@ remembered. The bot shows you a preview that only you can see.
 - A post is held for a moderator to look at, instead of going out, if the bot was offline for more
   than an hour past its time, or if whoever scheduled it is no longer a moderator or can't post in
   that channel any more. The bot sends them a message about it.
+
+## Pins for thread owners
+
+This lets modders pin in their own forum threads without having the pin permission. It is off until a
+moderator opens `/panel`, then **Thread pins**, and chooses the forums.
+
+- Only the person who started a thread can pin in it, and any message in it will do.
+- They can only unpin what they pinned this way, so a moderator's pinned notice stays.
+- It stops working in a thread that a moderator locks.
+- The server's audit log names who asked for each pin.
 
 ## Change the answers
 
