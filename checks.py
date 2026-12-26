@@ -15,7 +15,7 @@ MAX_TRIGGER_COUNT = 25  # what one Discord menu can show
 LINK_DOMAINS = ("openrac.dev", "github.com", "discord.com", "bytematch.dev", "youtube.com", "youtu.be")
 _URL = re.compile(r"[a-z][a-z0-9+.-]*://[^\s<>)\]]*", re.I)
 _INVITE = re.compile(r"discord(?:app)?\.(?:gg|com/invite)\b", re.I)
-_COMMON = frozenset(
+COMMON = frozenset(
     "a an and any anyone are at be can could did do does for from get got had has have how i in is it me my no not of "
     "on or should so that the there they this to was we what whats when where which who why will with yes you your".split()
 )
@@ -76,7 +76,7 @@ def trigger_problems(text: str) -> list[str]:
             for word in group:
                 if word != "GAME" and not re.fullmatch(r"[\w%-]+|[\w%-]{3,}\*", word):
                     problems.append(f"\"{word[:30]}\" isn't a word I can listen for. Use only letters and numbers, and * only after 3 or more letters.")
-        if len(trigger) == 1 and any(w in _COMMON or w == "GAME" for w in trigger[0]):
+        if len(trigger) == 1 and any(w in COMMON or w == "GAME" for w in trigger[0]):
             problems.append(f"\"{'|'.join(trigger[0])[:30]}\" alone would match almost everything. Ask for another word along with it.")
     return problems[:3]
 
@@ -85,7 +85,7 @@ def clean_question(text: str) -> tuple[str, str] | None:
     """A member's question without links, mentions, addresses or numbers, and a key that groups similar ones."""
     text = re.sub(r"https?://\S+|<[^>]*>|\S+@\S+|\d[\d\s().-]{5,}\d", " ", text)
     text = re.sub(r"\s+", " ", text).strip()[:150]
-    words = {w for w in normalise(text)[0] if w not in _COMMON}
+    words = {w for w in normalise(text)[0] if w not in COMMON}
     return (" ".join(sorted(words)), text) if words else None
 
 

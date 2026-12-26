@@ -11,6 +11,7 @@ from discord import app_commands
 import pins
 from checks import MAX_TRIGGER_COUNT, trigger_problems
 from faq import Entry, Trigger, parse_triggers, write_triggers
+from guide import help_message
 from schedule import PostForm, PostList
 from staff import (
     AnswerForm, RetryView, StaffView, edit_of, is_staff, save_answer, set_updates_channel, staff_only, undo_answer,
@@ -110,7 +111,7 @@ class Home(Page):
         super().__init__(bot, guild_id, note)
         for label, page in (
             ("Answers", Answers), ("Auto-answer channels", Channels), ("Missed questions", Missed),
-            ("Scheduled posts", Scheduled), ("Progress updates", Updates), ("Thread pins", PinForums),
+            ("Scheduled posts", Scheduled), ("Progress updates", Updates), ("Thread pins", PinForums), ("Guided help", Help),
         ):
             self.add_item(button(label, self._open(page), discord.ButtonStyle.primary))
 
@@ -122,8 +123,9 @@ class Home(Page):
     def text(self) -> str:
         store = self.bot.store
         guild = self.bot.get_guild(self.guild_id)
-        auto, forums = (
-            [i for i in ids if guild and guild.get_channel_or_thread(i)] for ids in (store.auto_channels, store.pin_forums)
+        auto, forums, tickets = (
+            [i for i in ids if guild and guild.get_channel_or_thread(i)]
+            for ids in (store.auto_channels, store.pin_forums, store.ticket_places)
         )
         channel = next((c for g, c, _, _ in store.updates() if g == self.guild_id), None)
         posts = store.posts(guild_id=self.guild_id)
@@ -135,6 +137,7 @@ class Home(Page):
             f"**Scheduled posts:** {len(posts) or 'none'}" + (f", {held} on hold ⚠️" if held else ""),
             f"**Progress updates:** {f'<#{channel}>' if channel else 'off'}",
             f"**Forums with thread pins:** {len(forums) or 'none'}",
+            f"**Guided help looks for tickets in:** {len(tickets) or 'nowhere yet'}",
         ))
 
 
@@ -456,6 +459,50 @@ class PinForums(Channels):
         if mine.view_channel and mine.pin_messages and mine.read_message_history:
             return ""
         return f"⚠️ Saved, but I can't pin in {channel.mention} yet. Give me View Channel, Pin Messages and Read Message History there."
+
+
+class Help(Channels):
+    title = "Guided help"
+    about = (
+        "`/help` asks someone what's wrong, suggests fixes, shows similar tickets, and prepares a summary for a new one.\n\n"
+        "Choose where your tickets are: a forum, a channel whose threads are tickets, or a category whose channels are "
+        "tickets. The bot only shows someone tickets they can already open."
+    )
+    types = [discord.ChannelType.forum, discord.ChannelType.text, discord.ChannelType.category]
+
+    def __init__(self, bot: FaqBot, guild_id: int, note: str = ""):
+        super().__init__(bot, guild_id, note)
+        self.where = discord.ui.ChannelSelect(placeholder="Post a Get help button in…", channel_types=TEXT_CHANNELS, row=1)
+        self.where.callback = self.post_button
+        self.add_item(self.where)
+
+    def current(self) -> set[int]:
+        return self.bot.store.ticket_places
+
+    def set(self, channel_id: int, on: bool) -> None:
+        self.bot.store.set_ticket_place(channel_id, on)
+        self.bot.tickets.forget(self.guild_id)
+
+    def warning(self, channel, me: discord.Member) -> str:
+        mine = channel.permissions_for(me)
+        if mine.view_channel and mine.read_message_history:
+            return ""
+        return f"⚠️ Saved, but I can't read {channel.mention} yet. Give me View Channel and Read Message History there."
+
+    async def post_button(self, interaction: discord.Interaction) -> None:
+        channel = interaction.guild.get_channel(self.where.values[0].id)
+        theirs = channel.permissions_for(interaction.user) if channel else discord.Permissions.none()
+        if not (theirs.view_channel and theirs.send_messages):
+            note = "You can only choose a channel you can post in yourself."
+        else:
+            await interaction.response.defer()
+            embed, view = help_message()
+            try:
+                await channel.send(embed=embed, view=view)
+                note = f"Posted in {channel.mention}. You can pin it there. To take it down, delete the message."
+            except discord.HTTPException:
+                note = f"I can't post in {channel.mention}. I need View Channel, Send Messages and Embed Links there."
+        await self.go(interaction, Help(self.bot, self.guild_id, note))
 
 
 class Missed(Page):

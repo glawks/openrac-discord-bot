@@ -1,0 +1,108 @@
+# What the guided help (/help) suggests before someone opens a ticket. Restart the bot after an edit.
+#
+# Each [[problem]] has:
+#   id       short name, unique
+#   label    shown in the form's menu
+#   words    extra words that help find similar tickets
+#   tips     things to try, one per line, for everyone
+#   windows, linux, deck, macos, android   optional: more tips for one system
+# Every tip here comes from OpenRAC's own docs. Links must follow the rules in checks.py.
+
+[[problem]]
+id = "crash"
+label = "The game crashes or won't start"
+words = "crash crashes closes start"
+tips = [
+  "In the launcher's **Settings**, press **Check now** to look for an update. The crash may already be fixed.",
+  "Using mods? Turn off the **Mods** switch under **Play** and try again. If that helps, a mod is the cause.",
+]
+android = [
+  "In **Games**, switch the game between Vulkan and OpenGL ES, next to its disc.",
+  "Check your device: it needs Android 9 or newer, 64-bit ARM, and a Mali or Adreno GPU with OpenGL ES 3.2.",
+]
+
+[[problem]]
+id = "setup"
+label = "My disc isn't recognised, or setup fails"
+words = "disc iso setup extract recognised"
+tips = [
+  "Check that your disc image is a full, unmodified copy of the game, then run the setup again.",
+  "Check that your version is on the [list of supported discs](https://git.openrac.dev/OpenRAC/OpenRAC/src/branch/develop/baserom/README.md). The file name doesn't matter.",
+  "Make sure you have free disk space.",
+]
+
+[[problem]]
+id = "install"
+label = "The launcher won't install or open"
+words = "launcher install open"
+tips = [
+  "Download it again from <https://openrac.dev/install>.",
+  "Check the [system requirements](https://openrac.dev/install).",
+]
+windows = [
+  "If your antivirus removed it, follow the [antivirus guide](https://git.openrac.dev/OpenRAC/OpenRAC/src/branch/develop/docs/port/ANTIVIRUS.md).",
+]
+
+[[problem]]
+id = "graphics"
+label = "Something looks wrong"
+words = "graphics texture screen visual"
+tips = [
+  "In the launcher's Mods tab, turn off **Enhanced graphics**. It is experimental.",
+  "Turn off the **Mods** switch under **Play** to rule out mods.",
+  "Using a texture pack? Turn it off and look again.",
+]
+android = ["In **Games**, switch the game between Vulkan and OpenGL ES, next to its disc."]
+
+[[problem]]
+id = "slow"
+label = "It runs slowly or stutters"
+words = "slow fps stutter lag performance"
+tips = [
+  "In the game's Graphics menu, set **Render scale** below 100 and turn **Anti-aliasing** off.",
+  "In the launcher's Mods tab, turn off **Enhanced graphics**.",
+]
+
+[[problem]]
+id = "controls"
+label = "My controller, keyboard or mouse doesn't work"
+words = "controller gamepad keyboard mouse controls input"
+tips = [
+  "Look at the game's **Controls** page. Gamepad, and Keyboard and mouse, have their own tabs.",
+  "Keyboard and mouse controls are built in for Ratchet & Clank and Going Commando only.",
+]
+
+[[problem]]
+id = "saves"
+label = "A save is missing or broken"
+words = "save saves slot memory card"
+tips = [
+  "On the game's page, look at its **Saves**. Each slot has backups you can restore.",
+  "PAL and NTSC discs keep separate saves. **Copy from PAL** or **Copy from NTSC-U** on the Saves panel brings them across.",
+]
+
+[[problem]]
+id = "mods"
+label = "A mod doesn't work"
+words = "mod mods"
+tips = [
+  "Check that the **Mods** switch under **Play** is on. It is off by default.",
+  "Look at the mod's row in the Mods tab. It says why a mod can't load.",
+  "In the launcher's **Settings**, press **Check now** to look for an update. A mod can need a newer OpenRAC.",
+  "Try with only that mod turned on, to rule out a clash with another.",
+]
+
+[[problem]]
+id = "online"
+label = "Online play doesn't work"
+words = "online multiplayer server connect lobby"
+tips = [
+  "In the launcher, open **Settings > General** and check that **Multiplayer server** is `hub.openrac.dev`, port `7177`.",
+  "In the launcher's **Settings**, press **Check now** to look for an update.",
+]
+
+[[problem]]
+id = "other"
+label = "Something else"
+words = ""
+tips = ["In the launcher's **Settings**, press **Check now** to look for an update. It may already be fixed."]

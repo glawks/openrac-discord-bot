@@ -19,6 +19,10 @@ GAMES: dict[str, tuple[str, ...]] = {
     "sm": ("size matters",),
     "sac": ("secret agent clank", "sac"),
 }
+GAME_TITLES = {
+    "rac1": "Ratchet & Clank", "gc": "Going Commando", "uya": "Up Your Arsenal", "deadlocked": "Deadlocked",
+    "gm": "Going Mobile", "sm": "Size Matters", "sac": "Secret Agent Clank",
+}
 _NAMES = sorted(((n, g) for g, names in GAMES.items() for n in names), key=lambda x: -len(x[0]))
 
 _QUESTION_START = {

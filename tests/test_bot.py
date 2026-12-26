@@ -9,7 +9,7 @@ import pytest
 from aiohttp import web, ClientSession
 
 import progress
-from bot import FaqBot, link_channels, load_env, remove_view
+from bot import FaqBot, answer_view, link_channels, load_env
 from faq import Faq
 from staff import AnswerPicker
 from store import Store
@@ -220,5 +220,6 @@ def test_moderator_picker_and_remove_button(tmp_path):
         picker = AnswerPicker(bot, FAQ, message("where can I get the iso"))
         assert picker.children[0].options[0].value == "game-files"
         assert sum(len(m.options) for m in picker.children) == len(FAQ.entries)
-        assert remove_view(42).children[0].custom_id == "faq:remove:42"
+        assert [b.custom_id for b in answer_view(FAQ.by_id["emulator"], 42).children] == ["faq:remove:42"]
+        assert [b.custom_id for b in answer_view(FAQ.by_id["report-bug"], 42).children] == ["help:start", "faq:remove:42"]
     run(go())

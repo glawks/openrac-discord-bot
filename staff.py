@@ -125,12 +125,12 @@ class AnswerPicker(StaffView):
         return picked
 
     async def post(self, interaction: discord.Interaction, entry: Entry) -> None:
-        from bot import remove_view
+        from bot import answer_view
 
         await interaction.response.defer()
         embed = await self.bot.answer_embed(entry, self.target.content, interaction.guild)
         try:
-            await self.target.reply(embed=embed, view=remove_view(self.target.author.id), mention_author=True)
+            await self.target.reply(embed=embed, view=answer_view(entry, self.target.author.id), mention_author=True)
             text = "Posted."
         except discord.Forbidden:
             text = "I'm not allowed to post in this channel. I need View Channel, Send Messages, Embed Links and Read Message History."

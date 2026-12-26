@@ -7,6 +7,7 @@ decompilation progress from [openrac.dev/progress.json](https://openrac.dev/prog
 |---|---|---|
 | Answer a question | everyone | `/faq`, then pick a question or type a few words |
 | Live progress | everyone | `/progress`, for one game or all of them |
+| Get help with a problem | everyone | `/help`, or a **Get help** button that moderators post |
 | Ask in chat | everyone | mention the bot with the question |
 | Pin a message in your own forum thread | whoever started it | right-click or hold the message > Apps > **Pin or unpin** |
 | Answer someone's message | moderators | right-click the message > Apps > **Answer from FAQ** |
@@ -82,6 +83,27 @@ remembered. The bot shows you a preview that only you can see.
   than an hour past its time, or if whoever scheduled it is no longer a moderator or can't post in
   that channel any more. The bot sends them a message about it.
 
+## Guided help
+
+`/help` asks for the game, the system and what goes wrong. The person then sees, privately:
+
+1. Fixes to try, and an answer from the FAQ if one fits.
+2. Up to four tickets that look similar, with links, so they can add their details to one of those.
+3. A summary to paste into that ticket, or into a new one in #open-ticket. The bot doesn't open or
+   write in tickets itself.
+
+To switch on the search for similar tickets, open `/panel`, then **Guided help**, and choose where your
+tickets are: a forum, a channel whose threads are tickets, or a category whose channels are tickets.
+The bot needs View Channel and Read Message History there. The same page posts a **Get help** button
+in a channel you choose.
+
+- It compares words, the game and the system, so a ticket that describes the same problem in very
+  different words can be missed.
+- It knows the newest 300 tickets, and looks for new ones at most every 10 minutes. The first search
+  after a start can come up short while it is still reading.
+- The fixes are in [help.toml](help.toml). To add one without a restart, add an answer in `/panel` with
+  a trigger that fits the problem.
+
 ## Pins for thread owners
 
 This lets modders pin in their own forum threads without having the pin permission. It is off until a
@@ -124,6 +146,9 @@ only the progress numbers are live.
 - **Missed questions** are kept for 30 days and at most 200 per server, without who asked, and with
   links, mentions, email addresses and phone numbers taken out. The bot keeps what people ask it
   directly, and, in `/autoanswer` channels only, questions that are about the project.
+- **Tickets** are only read in the places moderators choose, and what they say is kept in memory, never
+  on disk. The bot shows a ticket's title only to someone who can already open it, and never reads
+  private threads. What people type into `/help` isn't stored.
 - **Edits** are recorded with the moderator's user ID, so there is a trail of who changed what.
 - **Packages** are pinned with hashes in `requirements.txt`. To update them, run
   `uv pip compile --universal --generate-hashes --python-version 3.11 requirements.in -o requirements.txt`.

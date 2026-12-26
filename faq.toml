@@ -240,7 +240,9 @@ triggers = [
 id = "report-bug"
 question = "The game crashed or I found a bug. What do I do?"
 answer = """
-Open a ticket in {#open-ticket}. Say what system you're on, your disc's region, and what you were doing when it happened.
+Type `/help` and I'll suggest fixes and look for tickets like yours.
+
+To report it, open a ticket in {#open-ticket}. Say what system you're on, your disc's region, and what you were doing when it happened.
 
 If it crashed, add the crash report: open the game's page in the launcher and choose **Copy report**, or **Save report** for a `.zip`. Older sessions are under **Help**. Your saves are kept. **Detailed logs** makes the game write more if someone asks for it.
 """

@@ -14,14 +14,16 @@ import discord
 from discord import app_commands
 from discord.ext import tasks
 
+import guide
 import panel
 import pins
 import schedule
 import staff
 from checks import clean_question, on_topic
-from faq import GAMES, Entry, Faq, find_game, is_question, parse_triggers
+from faq import GAME_TITLES, GAMES, Entry, Faq, find_game, is_question, parse_triggers
 from progress import ProgressClient, render, select
 from store import Store
+from tickets import TicketIndex
 from updates import news
 
 HERE = Path(__file__).parent
@@ -29,10 +31,6 @@ GOLD = 0xFFB443
 MENTION_LIMIT, MENTION_SECONDS = 4, 60  # how often one person can get a reply by mentioning the bot
 SITE = "https://openrac.dev"
 COOLDOWN_SECONDS = 600  # the same answer is given at most this often per channel, unprompted
-GAME_TITLES = {
-    "rac1": "Ratchet & Clank", "gc": "Going Commando", "uya": "Up Your Arsenal", "deadlocked": "Deadlocked",
-    "gm": "Going Mobile", "sm": "Size Matters", "sac": "Secret Agent Clank",
-}
 log = logging.getLogger("openrac-bot")
 
 
@@ -71,8 +69,28 @@ def link_channels(text: str, guild: discord.Guild | None) -> str:
     return re.sub(r"\{#([^}\s]+)\}", link, text)
 
 
-def remove_view(asker: int) -> discord.ui.View:
+class Limit:
+    """Lets one person do something a few times within a short while."""
+
+    def __init__(self, times: int, seconds: float):
+        self._times, self._seconds = times, seconds
+        self._users: dict[int, deque[float]] = {}
+
+    def allow(self, user_id: int) -> bool:
+        now = time.monotonic()
+        self._users = {u: t for u, t in self._users.items() if now - t[-1] < self._seconds}
+        times = self._users.setdefault(user_id, deque(maxlen=self._times))
+        if len(times) == self._times and now - times[0] < self._seconds:
+            return False
+        times.append(now)
+        return True
+
+
+def answer_view(entry: Entry, asker: int) -> discord.ui.View:
+    """The buttons under an answer. The one about bugs also offers the guided help."""
     view = discord.ui.View(timeout=None)
+    if entry.id == "report-bug":
+        view.add_item(guide.HelpButton())
     view.add_item(RemoveButton(asker))
     return view
 
@@ -83,7 +101,9 @@ class FaqBot(discord.Client):
         super().__init__(intents=intents, allowed_mentions=discord.AllowedMentions(everyone=False, roles=False, users=False, replied_user=True))
         self.builtin, self.store = faq, store
         self._faqs: dict[int, Faq] = {}
-        self._mentions: dict[int, deque[float]] = {}
+        self.mention_limit, self.help_limit = Limit(MENTION_LIMIT, MENTION_SECONDS), Limit(guide.ASKS, guide.SECONDS)
+        self.problems = guide.load_problems(HERE / "help.toml")
+        self.tickets = TicketIndex(store)
         self.tree = app_commands.CommandTree(self)
         self.progress: ProgressClient | None = None
         self._http: aiohttp.ClientSession | None = None
@@ -94,11 +114,12 @@ class FaqBot(discord.Client):
         schedule.add_commands(self, self.scheduler)
         panel.add_commands(self)
         pins.add_commands(self)
+        guide.add_commands(self)
 
     async def setup_hook(self) -> None:
         self._http = aiohttp.ClientSession(headers={"User-Agent": "openrac-discord-bot"})
         self.progress = ProgressClient(self._http)
-        self.add_dynamic_items(RemoveButton)
+        self.add_dynamic_items(RemoveButton, guide.HelpButton)
         await self.tree.sync()
         self.post_updates.start()
         self.scheduler.start()
@@ -187,15 +208,6 @@ class FaqBot(discord.Client):
         self._last_answer[channel_id, entry.id] = now
         return True
 
-    def _mention_allowed(self, user_id: int) -> bool:
-        now = time.monotonic()
-        self._mentions = {u: t for u, t in self._mentions.items() if now - t[-1] < MENTION_SECONDS}
-        times = self._mentions.setdefault(user_id, deque(maxlen=MENTION_LIMIT))
-        if len(times) == MENTION_LIMIT and now - times[0] < MENTION_SECONDS:
-            return False
-        times.append(now)
-        return True
-
     async def on_message(self, message: discord.Message) -> None:
         if message.author.bot or message.guild is None:
             return
@@ -206,7 +218,7 @@ class FaqBot(discord.Client):
             # A reply is part of a conversation between people, so stay out of it.
             if not ids & self.store.auto_channels or message.reference is not None:
                 return
-        elif not self._mention_allowed(message.author.id):
+        elif not self.mention_limit.allow(message.author.id):
             return
         faq = self.faq_for(message.guild.id)
         entry = faq.match(message.content) if mentioned else faq.auto_match(message.content)
@@ -220,7 +232,7 @@ class FaqBot(discord.Client):
             if not mentioned and not self._cooled_down(message.channel.id, entry):
                 return
             embed = await self.answer_embed(entry, message.content, message.guild)
-            await message.reply(embed=embed, view=remove_view(message.author.id), mention_author=False)
+            await message.reply(embed=embed, view=answer_view(entry, message.author.id), mention_author=False)
         except discord.HTTPException as e:
             log.warning("could not answer in channel %s: %s", message.channel.id, e)
 
