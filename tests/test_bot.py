@@ -184,7 +184,7 @@ def test_progress_client_caches_and_survives_an_outage():
 def message(content, channel=1, parent=None, reference=None, mentions=(), bot=False):
     return SimpleNamespace(
         content=content, author=SimpleNamespace(id=7, bot=bot), guild=SimpleNamespace(id=5, channels=[]), reference=reference,
-        channel=SimpleNamespace(id=channel, parent_id=parent), mentions=list(mentions), reply=AsyncMock(),
+        channel=SimpleNamespace(id=channel, parent_id=parent), mentions=list(mentions), reply=AsyncMock(), attachments=[],
     )
 
 

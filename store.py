@@ -15,6 +15,7 @@ SCHEMA = """
 CREATE TABLE IF NOT EXISTS auto_channels (channel_id INTEGER PRIMARY KEY);
 CREATE TABLE IF NOT EXISTS pin_forums (channel_id INTEGER PRIMARY KEY);
 CREATE TABLE IF NOT EXISTS ticket_places (channel_id INTEGER PRIMARY KEY);
+CREATE TABLE IF NOT EXISTS crash_channels (channel_id INTEGER PRIMARY KEY);
 -- Pins made through the bot, so people can only unpin their own.
 CREATE TABLE IF NOT EXISTS pins (message_id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL);
 -- Every edit is a new row and stays, so there is a record of who changed what. The newest row that
@@ -80,6 +81,7 @@ class Store:
         self.auto_channels = self._channels("auto_channels")
         self.pin_forums = self._channels("pin_forums")
         self.ticket_places = self._channels("ticket_places")
+        self.crash_channels = self._channels("crash_channels")
 
     def close(self) -> None:
         self._db.close()
@@ -105,6 +107,10 @@ class Store:
     def set_ticket_place(self, channel_id: int, on: bool) -> None:
         """Forums, channels with threads, or categories that hold tickets."""
         self.ticket_places = self._set_channel("ticket_places", channel_id, on)
+
+    def set_crash_channel(self, channel_id: int, on: bool) -> None:
+        """Where the bot replies to pasted crash reports."""
+        self.crash_channels = self._set_channel("crash_channels", channel_id, on)
 
     def add_pin(self, message_id: int, user_id: int) -> None:
         self._db.execute("INSERT OR REPLACE INTO pins VALUES (?, ?)", (message_id, user_id))

@@ -22,7 +22,8 @@ from faq import GAMES, normalise
 
 REFRESH_SECONDS = 600
 MAX_TICKETS = 300  # per server, newest first
-MAX_TEXT = 3000  # characters read from one ticket
+MAX_TEXT = 8000  # characters read from one ticket
+MAX_FILE = 64 * 1024  # bytes; a bigger text file is left alone
 FIRST_MESSAGES = 5  # a ticket bot may post before the person does
 MIN_SCORE = 0.3
 SYSTEMS = {
@@ -35,6 +36,16 @@ _GAMES = {
 _SYSTEMS = {s: re.compile(rf"\b(?:{p})\b") for s, p in SYSTEMS.items()}
 _FAILED = (discord.HTTPException, aiohttp.ClientError, TimeoutError)
 log = logging.getLogger("openrac-bot.tickets")
+
+
+def exit_codes(text: str) -> list[int]:
+    return [int(c) for c in re.findall(r"exit code (-?\d{1,10})\b", text)]
+
+
+def frames_in(text: str) -> tuple[str, ...]:
+    """The functions in a crash report's backtrace, newest first: '2  game  0x0000000104f1b3c0 func_001E99D8 + 832'."""
+    found = re.findall(r"^\W*\d+\s.{0,80}?0x[0-9a-fA-F]{8,16} ([\w.]{3,60}) \+ \d+", text, re.M)
+    return tuple(dict.fromkeys(found))[:12]
 
 
 def stem(word: str) -> str:
@@ -72,10 +83,15 @@ class Ticket:
     words: set[str] = field(default_factory=set)
     games: set[str] = field(default_factory=set)
     systems: set[str] = field(default_factory=set)
+    codes: set[int] = field(default_factory=set)
+    frames: set[str] = field(default_factory=set)
 
     def read(self, text: str) -> Ticket:
         self.text = text[:MAX_TEXT]
-        everything = f"{self.title}\n{self.text}"
+        self.codes, self.frames = set(exit_codes(self.text)), set(frames_in(self.text))
+        # A pasted log is mostly the same words in every ticket.
+        said = re.sub(r"^\W*\[(info|debug|warning|error)\].*$", "", self.text, flags=re.M)
+        everything = f"{self.title}\n{said}"
         self.title_words, self.words = words_of(self.title), words_of(everything)
         self.games, self.systems = games_in(everything), systems_in(everything)
         return self
@@ -111,7 +127,7 @@ def similar(tickets: list[Ticket], text: str, extra: str = "", game: str | None 
     return [t for _, _, t in sorted(scored, key=lambda s: s[:2], reverse=True)[:limit]]
 
 
-def visible_to(ticket: Ticket, member: discord.Member) -> bool:
+def visible_to(ticket: Ticket, member: discord.Member | discord.Role) -> bool:
     allowed = ticket.channel.permissions_for(member)
     return allowed.view_channel and allowed.read_message_history
 
@@ -122,6 +138,17 @@ def message_text(message: discord.Message) -> str:
     for e in message.embeds:
         parts += [e.title, e.description, *(f"{f.name} {f.value}" for f in e.fields)]
     return "\n".join(p for p in parts if p)
+
+
+async def attached_text(message: discord.Message) -> str:
+    """A small attached text file, such as the message.txt Discord makes of a long paste."""
+    for a in message.attachments[:3]:
+        if a.filename.lower().endswith(".txt") and a.size <= MAX_FILE:
+            try:
+                return (await a.read()).decode("utf-8", "replace")
+            except _FAILED:
+                return ""
+    return ""
 
 
 class TicketIndex:
@@ -141,6 +168,10 @@ class TicketIndex:
             task.cancel()
 
     async def find(self, member: discord.Member, text: str, extra: str, game: str | None, system: str | None) -> list[Ticket]:
+        return similar(await self.readable(member), text, extra, game, system)
+
+    async def readable(self, member: discord.Member) -> list[Ticket]:
+        """Every known ticket this person can open."""
         guild = member.guild
         if time.monotonic() - self._read_at.get(guild.id, float("-inf")) > REFRESH_SECONDS:
             if guild.id not in self._running:
@@ -148,8 +179,7 @@ class TicketIndex:
             # Nobody should wait long: use what has been read so far and let the rest carry on.
             await asyncio.wait({self._running[guild.id]}, timeout=8)
         # Check each ticket against this person, so one they can't open is never even named.
-        tickets = [t for t in self._tickets.get(guild.id, {}).values() if visible_to(t, member)]
-        return similar(tickets, text, extra, game, system)
+        return [t for t in self._tickets.get(guild.id, {}).values() if visible_to(t, member)]
 
     async def _refresh(self, guild: discord.Guild) -> None:
         try:
@@ -165,7 +195,7 @@ class TicketIndex:
                     known[ticket.id] = ticket.read(old.text)  # the title or tags may have changed
                     continue
                 try:
-                    texts = [message_text(m) async for m in channel.history(limit=FIRST_MESSAGES, oldest_first=True)]
+                    texts = [f"{message_text(m)}\n{await attached_text(m)}" async for m in channel.history(limit=FIRST_MESSAGES, oldest_first=True)]
                 except _FAILED:
                     continue
                 ticket.full = len(texts) == FIRST_MESSAGES

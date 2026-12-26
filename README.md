@@ -8,6 +8,7 @@ decompilation progress from [openrac.dev/progress.json](https://openrac.dev/prog
 | Answer a question | everyone | `/faq`, then pick a question or type a few words |
 | Live progress | everyone | `/progress`, for one game or all of them |
 | Get help with a problem | everyone | `/help`, or a **Get help** button that moderators post |
+| Paste a crash report from the launcher | everyone | in the channels moderators choose, the bot replies with what to try and matching tickets |
 | Ask in chat | everyone | mention the bot with the question |
 | Pin a message in your own forum thread | whoever started it | right-click or hold the message > Apps > **Pin or unpin** |
 | Answer someone's message | moderators | right-click the message > Apps > **Answer from FAQ** |
@@ -104,6 +105,24 @@ in a channel you choose.
 - The fixes are in [help.toml](help.toml). To add one without a restart, add an answer in `/panel` with
   a trigger that fits the problem.
 
+## Crash reports in chat
+
+When someone pastes what the launcher's copy button gives them ("OpenRAC: Going Commando stopped"), the
+bot can reply with what to try, matching tickets, and a **Prepare a ticket** button. That button
+privately gives whoever presses it a short summary to paste into a ticket. It is off until a moderator
+opens `/panel`, then **Crash reports**, and chooses the channels. Elsewhere, mention the bot with the
+report.
+
+- It reads the launcher's three texts: a game that stopped, a crash report and a session log. It also
+  reads the `message.txt` that Discord makes of a long paste, but not a **Save report** .zip.
+- It never says what caused a crash. An exit code such as 0xC0000409 is shared by many problems, and a
+  mod's name in the log only shows that the mod was loaded.
+- Tickets come from the places chosen under **Guided help**. They are matched by crash trace, then by
+  what the person wrote, then by exit code, and the reply says which.
+- To add a known fix, add an answer in `/panel` whose trigger is a word from the report: a mod's name,
+  an exit code such as `0xc0000409`, or a planet.
+- One person gets at most 3 of these replies every 10 minutes.
+
 ## Pins for thread owners
 
 This lets modders pin in their own forum threads without having the pin permission. It is off until a
@@ -149,6 +168,8 @@ only the progress numbers are live.
 - **Tickets** are only read in the places moderators choose, and what they say is kept in memory, never
   on disk. The bot shows a ticket's title only to someone who can already open it, and never reads
   private threads. What people type into `/help` isn't stored.
+- **Crash reports** can be faked, so a reply shows only the parts it recognises, without links, mentions
+  or formatting. The public reply names a ticket only when everyone in that channel can open it.
 - **Edits** are recorded with the moderator's user ID, so there is a trail of who changed what.
 - **Packages** are pinned with hashes in `requirements.txt`. To update them, run
   `uv pip compile --universal --generate-hashes --python-version 3.11 requirements.in -o requirements.txt`.

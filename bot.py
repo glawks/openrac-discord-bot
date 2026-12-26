@@ -14,6 +14,7 @@ import discord
 from discord import app_commands
 from discord.ext import tasks
 
+import crash
 import guide
 import panel
 import pins
@@ -39,9 +40,9 @@ class RemoveButton(
 ):
     """Lets the person who asked, or a moderator, delete an answer. Works after a restart too."""
 
-    def __init__(self, asker: int):
+    def __init__(self, asker: int, label: str = "Not what I asked"):
         super().__init__(discord.ui.Button(
-            label="Not what I asked", style=discord.ButtonStyle.secondary, custom_id=f"faq:remove:{asker}"
+            label=label, style=discord.ButtonStyle.secondary, custom_id=f"faq:remove:{asker}"
         ))
         self.asker = asker
 
@@ -102,6 +103,7 @@ class FaqBot(discord.Client):
         self.builtin, self.store = faq, store
         self._faqs: dict[int, Faq] = {}
         self.mention_limit, self.help_limit = Limit(MENTION_LIMIT, MENTION_SECONDS), Limit(guide.ASKS, guide.SECONDS)
+        self.crash_limit = Limit(crash.REPLIES, crash.SECONDS)
         self.problems = guide.load_problems(HERE / "help.toml")
         self.tickets = TicketIndex(store)
         self.tree = app_commands.CommandTree(self)
@@ -119,7 +121,7 @@ class FaqBot(discord.Client):
     async def setup_hook(self) -> None:
         self._http = aiohttp.ClientSession(headers={"User-Agent": "openrac-discord-bot"})
         self.progress = ProgressClient(self._http)
-        self.add_dynamic_items(RemoveButton, guide.HelpButton)
+        self.add_dynamic_items(RemoveButton, guide.HelpButton, crash.CrashButton)
         await self.tree.sync()
         self.post_updates.start()
         self.scheduler.start()
@@ -214,6 +216,13 @@ class FaqBot(discord.Client):
         # A thread or forum post follows its parent channel's setting.
         ids = {message.channel.id, getattr(message.channel, "parent_id", None)}
         mentioned = self.user in message.mentions
+        if (mentioned or ids & self.store.crash_channels) and (report := await crash.read(message)):
+            if self.crash_limit.allow(message.author.id):
+                try:
+                    await crash.answer(self, message, report)
+                except discord.HTTPException as e:
+                    log.warning("could not answer a crash report in channel %s: %s", message.channel.id, e)
+            return
         if not mentioned:
             # A reply is part of a conversation between people, so stay out of it.
             if not ids & self.store.auto_channels or message.reference is not None:

@@ -111,7 +111,7 @@ class Home(Page):
         super().__init__(bot, guild_id, note)
         for label, page in (
             ("Answers", Answers), ("Auto-answer channels", Channels), ("Missed questions", Missed),
-            ("Scheduled posts", Scheduled), ("Progress updates", Updates), ("Thread pins", PinForums), ("Guided help", Help),
+            ("Scheduled posts", Scheduled), ("Progress updates", Updates), ("Thread pins", PinForums), ("Guided help", Help), ("Crash reports", CrashChannels),
         ):
             self.add_item(button(label, self._open(page), discord.ButtonStyle.primary))
 
@@ -123,9 +123,9 @@ class Home(Page):
     def text(self) -> str:
         store = self.bot.store
         guild = self.bot.get_guild(self.guild_id)
-        auto, forums, tickets = (
+        auto, forums, tickets, crashes = (
             [i for i in ids if guild and guild.get_channel_or_thread(i)]
-            for ids in (store.auto_channels, store.pin_forums, store.ticket_places)
+            for ids in (store.auto_channels, store.pin_forums, store.ticket_places, store.crash_channels)
         )
         channel = next((c for g, c, _, _ in store.updates() if g == self.guild_id), None)
         posts = store.posts(guild_id=self.guild_id)
@@ -138,6 +138,7 @@ class Home(Page):
             f"**Progress updates:** {f'<#{channel}>' if channel else 'off'}",
             f"**Forums with thread pins:** {len(forums) or 'none'}",
             f"**Guided help looks for tickets in:** {len(tickets) or 'nowhere yet'}",
+            f"**Channels where I answer crash reports:** {len(crashes) or 'none'}",
         ))
 
 
@@ -503,6 +504,27 @@ class Help(Channels):
             except discord.HTTPException:
                 note = f"I can't post in {channel.mention}. I need View Channel, Send Messages and Embed Links there."
         await self.go(interaction, Help(self.bot, self.guild_id, note))
+
+
+class CrashChannels(Channels):
+    title = "Crash reports"
+    about = (
+        "When someone pastes the launcher's report (“OpenRAC: … stopped”) in these channels, the bot replies with things to "
+        "try and matching tickets, and a button that prepares a ticket.\n\nMatching tickets come from the places chosen "
+        "under **Guided help**. To add a known fix, add an answer whose trigger is a word from the report, such as a mod's name."
+    )
+
+    def current(self) -> set[int]:
+        return self.bot.store.crash_channels
+
+    def set(self, channel_id: int, on: bool) -> None:
+        self.bot.store.set_crash_channel(channel_id, on)
+
+    def warning(self, channel, me: discord.Member) -> str:
+        mine = channel.permissions_for(me)
+        if mine.view_channel and mine.send_messages and mine.embed_links and mine.read_message_history:
+            return ""
+        return f"⚠️ Saved, but I can't answer in {channel.mention} yet. Give me View Channel, Send Messages, Embed Links and Read Message History there."
 
 
 class Missed(Page):

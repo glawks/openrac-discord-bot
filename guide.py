@@ -106,6 +106,14 @@ class HelpForm(discord.ui.Modal, title="Get help"):
         )
 
 
+def tickets_field(tickets: list[Ticket]) -> str:
+    lines = []
+    for t in tickets:
+        title = discord.utils.escape_markdown(re.sub(r"[\[\]\n]", " ", t.title))[:90]
+        lines.append(f"- [{title}]({t.url})" + (f" ({discord.utils.escape_markdown(t.note)[:60]})" if t.note else ""))
+    return "\n".join(lines)[:850]
+
+
 def result(bot: FaqBot, guild: discord.Guild, report: Report, tickets: list[Ticket]) -> discord.Embed:
     from bot import link_channels
 
@@ -119,13 +127,9 @@ def result(bot: FaqBot, guild: discord.Guild, report: Report, tickets: list[Tick
             short = answer if len(answer) <= 700 else f"Type `/faq` and pick “{entry.question}”."
             embed.add_field(name=entry.question[:256], value=short, inline=False)
     if tickets:
-        lines = []
-        for t in tickets:
-            title = discord.utils.escape_markdown(re.sub(r"[\[\]\n]", " ", t.title))[:90]
-            lines.append(f"- [{title}]({t.url})" + (f" ({discord.utils.escape_markdown(t.note)[:60]})" if t.note else ""))
         embed.add_field(
             name="Tickets that look similar",
-            value="\n".join(lines)[:850] + "\n\nIs one of them your problem? Add your details there instead of opening a new one.", inline=False,
+            value=tickets_field(tickets) + "\n\nIs one of them your problem? Add your details there instead of opening a new one.", inline=False,
         )
     return embed
 

@@ -106,13 +106,13 @@ class Faq:
             raise ValueError("two FAQ entries share an id")
         return cls(entries)
 
-    def match(self, text: str) -> Entry | None:
-        """The entry whose most specific trigger fits; the earlier entry wins a tie."""
-        return self.explain(text)[0]
+    def match(self, text: str, also: Iterable[str] = ()) -> Entry | None:
+        """The entry whose most specific trigger fits; the earlier entry wins a tie. `also` holds more words, used as they are."""
+        return self.explain(text, also)[0]
 
-    def explain(self, text: str) -> tuple[Entry | None, Trigger | None]:
+    def explain(self, text: str, also: Iterable[str] = ()) -> tuple[Entry | None, Trigger | None]:
         """The entry that fits, and the trigger that found it."""
-        words, _ = normalise(text)
+        words = [*normalise(text)[0], *also]
         best, best_trigger, best_size = None, None, 0
         for entry in self.entries:
             for trigger in entry.triggers:

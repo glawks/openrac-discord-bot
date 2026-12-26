@@ -82,7 +82,7 @@ def messages(*texts):
     async def history(limit, oldest_first):
         assert oldest_first
         for t in texts[:limit]:
-            yield SimpleNamespace(content=t, embeds=[])
+            yield SimpleNamespace(content=t, embeds=[], attachments=[])
     return MagicMock(side_effect=history)
 
 
