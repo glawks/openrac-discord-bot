@@ -40,6 +40,9 @@ CREATE TABLE IF NOT EXISTS posts (
     author_id INTEGER NOT NULL, at REAL NOT NULL, text TEXT NOT NULL, folder TEXT NOT NULL,
     posting INTEGER NOT NULL DEFAULT 0, held TEXT
 );
+CREATE TABLE IF NOT EXISTS game_status (
+    guild_id INTEGER NOT NULL, game TEXT NOT NULL, status TEXT NOT NULL, PRIMARY KEY (guild_id, game)
+);
 CREATE TABLE IF NOT EXISTS timezones (guild_id INTEGER PRIMARY KEY, zone TEXT NOT NULL);
 """
 
@@ -244,6 +247,13 @@ class Store:
 
     def delete_post(self, post_id: int) -> None:
         self._db.execute("DELETE FROM posts WHERE id = ?", (post_id,))
+
+    def game_statuses(self, guild_id: int) -> dict[str, str]:
+        """Only the ones a moderator has set."""
+        return dict(self._db.execute("SELECT game, status FROM game_status WHERE guild_id = ?", (guild_id,)))
+
+    def set_game_status(self, guild_id: int, game: str, status: str) -> None:
+        self._db.execute("INSERT OR REPLACE INTO game_status VALUES (?, ?, ?)", (guild_id, game, status))
 
     def timezone(self, guild_id: int) -> str:
         row = self._db.execute("SELECT zone FROM timezones WHERE guild_id = ?", (guild_id,)).fetchone()

@@ -193,13 +193,11 @@ def known_fix(bot: FaqBot, guild: discord.Guild, report: CrashReport) -> Entry |
 
 
 def reply(bot: FaqBot, guild: discord.Guild, report: CrashReport, tickets: list[Ticket]) -> discord.Embed:
-    from bot import link_channels
-
     title = "The game was closed" if report.kind == "closed" else "Game log" if report.kind == "log" and not report.reason else "The game stopped"
     facts = [value for name, value in report.facts() if name in ("Game", "Launcher", "Where")]
     embed = discord.Embed(title=title, description=" · ".join(facts) or None, colour=GOLD)
     if entry := known_fix(bot, guild, report):
-        answer = link_channels(entry.answer, guild)
+        answer = bot.answer_text(entry, guild)
         embed.add_field(name=entry.question[:256], value=answer if len(answer) <= 900 else f"Type `/faq` and pick “{entry.question}”.", inline=False)
     embed.add_field(name="Try this", value="\n".join(f"{i}. {t}" for i, t in enumerate(advice(report), 1))[:1024], inline=False)
     for heading, found in matching(tickets, report):

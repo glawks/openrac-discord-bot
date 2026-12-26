@@ -115,15 +115,13 @@ def tickets_field(tickets: list[Ticket]) -> str:
 
 
 def result(bot: FaqBot, guild: discord.Guild, report: Report, tickets: list[Ticket]) -> discord.Embed:
-    from bot import link_channels
-
     embed = discord.Embed(title="Before you open a ticket", colour=GOLD)
     tips = "\n".join(f"{i}. {tip}" for i, tip in enumerate(report.problem.tips_for(report.system), 1))
     embed.add_field(name="Try this first", value=tips[:1024], inline=False)
     # Moderators can add answers in Discord, so this is also how they add a fix of their own.
     if entry := bot.faq_for(guild.id).match(report.details):
         if entry.id != "report-bug":
-            answer = link_channels(entry.answer, guild)
+            answer = bot.answer_text(entry, guild)
             short = answer if len(answer) <= 700 else f"Type `/faq` and pick “{entry.question}”."
             embed.add_field(name=entry.question[:256], value=short, inline=False)
     if tickets:

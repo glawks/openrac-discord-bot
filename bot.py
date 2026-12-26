@@ -22,7 +22,7 @@ import schedule
 import staff
 from checks import clean_question, on_topic
 from faq import GAME_TITLES, GAMES, Entry, Faq, find_game, is_question, parse_triggers
-from progress import ProgressClient, render, select
+from progress import START_STATUSES, ProgressClient, render, select, status_line, status_list
 from store import Store
 from tickets import TicketIndex
 from updates import news
@@ -163,7 +163,7 @@ class FaqBot(discord.Client):
             if not projects or not fresh:
                 return
             for guild_id, channel_id, seen, posted in self.store.updates():
-                lines, after = news(projects, seen, time.time() - posted)
+                lines, after = news(projects, seen, time.time() - posted, self.statuses(guild_id))
                 channel = self.get_channel(channel_id)
                 if lines and channel is not None:
                     embed = discord.Embed(
@@ -188,17 +188,34 @@ class FaqBot(discord.Client):
     async def on_ready(self) -> None:
         log.info("signed in as %s, in %d server(s)", self.user, len(self.guilds))
 
-    async def progress_text(self, game: str | None) -> str:
+    def statuses(self, guild_id: int | None) -> dict[str, str]:
+        """Whether each game can be played, as this server's moderators have it."""
+        return START_STATUSES | (self.store.game_statuses(guild_id) if guild_id else {})
+
+    def answer_text(self, entry: Entry, guild: discord.Guild | None) -> str:
+        text = link_channels(entry.answer, guild)
+        return text.replace("{games}", status_list(self.statuses(guild.id if guild else None)))
+
+    async def progress_text(self, game: str | None, guild_id: int | None, bars: bool = False, status: bool = True) -> str:
+        """Decomp numbers under each game's status. `status` is off when the answer already opened with it."""
         projects, fresh = await self.progress.get()
+        statuses = self.statuses(guild_id)
         if projects is None:
-            return f"I can't reach openrac.dev right now. The numbers are at <{SITE}/#progress>."
-        text = render(select(projects, game))
+            known = "" if not status else (status_line(game, statuses) if game else status_list(statuses)) + "\n"
+            return f"{known}-# I can't reach openrac.dev right now. The decomp numbers are at <{SITE}/#progress>."
+        text = render(select(projects, game), statuses if status else {}, bars)
         return text if fresh else f"{text}\n-# openrac.dev isn't answering, so these are the last numbers I saw."
 
     async def answer_embed(self, entry: Entry, asked: str = "", guild: discord.Guild | None = None) -> discord.Embed:
-        text = link_channels(entry.answer, guild)
+        game, guild_id = find_game(asked), guild.id if guild else None
+        statuses = self.statuses(guild_id)
+        if entry.id == "eta" and game and statuses[game] == "ready":
+            entry = self.faq_for(guild_id).by_id.get("playable", entry)  # there is nothing to wait for
+        text = self.answer_text(entry, guild)
+        if game and (entry.progress or "{games}" in entry.answer):
+            text = f"{status_line(game, statuses)}\n\n{text}"
         if entry.progress:
-            text += "\n\n" + await self.progress_text(find_game(asked))
+            text += "\n\n" + await self.progress_text(game, guild_id, status=not game)
         embed = discord.Embed(title=entry.question, url=entry.link, description=text, colour=GOLD)
         return embed.set_footer(text="OpenRAC FAQ · openrac.dev")
 
@@ -266,14 +283,15 @@ def add_commands(bot: FaqBot) -> None:
     async def faq_choices(interaction: discord.Interaction, current: str) -> list[app_commands.Choice[str]]:
         return [app_commands.Choice(name=e.question[:100], value=e.id) for e in bot.faq_for(interaction.guild_id).search(current)[:25]]
 
-    @tree.command(name="progress", description="Live decompilation progress from openrac.dev")
+    @tree.command(name="progress", description="Which games are ready to play, and live decomp progress from openrac.dev")
     @app_commands.describe(game="Leave empty for every game")
     @app_commands.choices(game=[app_commands.Choice(name=GAME_TITLES[g], value=g) for g in GAMES])
     @app_commands.guild_only()
     async def progress_command(interaction: discord.Interaction, game: str | None = None) -> None:
         await interaction.response.defer()
         embed = discord.Embed(
-            title="Decompilation progress", url=f"{SITE}/#progress", description=await bot.progress_text(game), colour=GOLD
+            title="Game status and decomp progress", url=f"{SITE}/#progress",
+            description=await bot.progress_text(game, interaction.guild_id, bars=True), colour=GOLD,
         )
         embed.set_footer(text="Code decompiled, not how playable a game is · openrac.dev")
         await interaction.followup.send(embed=embed)

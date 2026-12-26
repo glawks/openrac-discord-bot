@@ -6,7 +6,7 @@ decompilation progress from [openrac.dev/progress.json](https://openrac.dev/prog
 | What | Who | How |
 |---|---|---|
 | Answer a question | everyone | `/faq`, then pick a question or type a few words |
-| Live progress | everyone | `/progress`, for one game or all of them |
+| Which games are ready, and decomp progress | everyone | `/progress`, for one game or all of them |
 | Get help with a problem | everyone | `/help`, or a **Get help** button that moderators post |
 | Paste a crash report from the launcher | everyone | in the channels moderators choose, the bot replies with what to try and matching tickets |
 | Ask in chat | everyone | mention the bot with the question |
@@ -150,8 +150,14 @@ and `GAME` stands for any game's name.
 The answers the bot comes with are in [faq.toml](faq.toml), which explains its own format. Restart
 the bot after an edit (`docker compose up -d --build`). An answer changed in Discord keeps its change.
 
-When an answer states something that changes, such as which games are playable, update it:
-only the progress numbers are live.
+## Game status
+
+Set each game to **Ready to play**, **In development** or **Not playable yet** in `/panel`, under **Game
+status**. The status comes first wherever the bot shows a game's progress, with the decomp number in
+small print, because a game can be 100% decompiled and not playable. In an answer, `{games}` becomes
+the list of games by status.
+
+Only the decomp numbers are live. Update a game's status, and anything else that changes, yourself.
 
 ## Security and privacy
 

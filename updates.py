@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from progress import Project
+from progress import STATUSES, Project, game_of
 
 MILESTONES = (10, 25, 50, 75, 90, 100)
 STEP = 0.5  # percentage points a game must gain before an ordinary update mentions it
@@ -13,7 +13,7 @@ def baseline(projects: list[Project]) -> dict[str, float]:
     return {p.id: p.percent for p in projects if p.percent is not None and not p.snapshot}
 
 
-def news(projects: list[Project], seen: dict[str, float], since_last_post: float) -> tuple[list[str], dict[str, float]]:
+def news(projects: list[Project], seen: dict[str, float], since_last_post: float, statuses: dict[str, str]) -> tuple[list[str], dict[str, float]]:
     """Lines to post (maybe none) and what counts as announced afterwards.
 
     `seen` only ever goes up: a project's number can dip when it recounts its code, and climbing back
@@ -39,6 +39,8 @@ def news(projects: list[Project], seen: dict[str, float], since_last_post: float
         text = f"**{p.name}:** {seen[p.id]:.2f}% → **{now[p.id]:.2f}%**"
         if p.id in milestones:
             text = f"🎉 {text}, fully decompiled!" if milestones[p.id] == 100 else f"🎉 {text}, past {milestones[p.id]}%"
+        if status := statuses.get(game_of(p)):
+            text += f"\n-# {STATUSES[status]}"
         lines.append(text)
         after[p.id] = now[p.id]
     return lines, after

@@ -301,3 +301,14 @@ def test_two_moderators_at_once(world):
         await b.fill("charlie")
         assert "has been removed" in b.said
     asyncio.run(go())
+
+
+def test_game_status(world):
+    async def go():
+        c = Clicks(world)
+        await c.press("Game status")
+        await c.page.choose(c.interaction(), "uya")
+        await c.press("🟢 Ready to play")
+        assert world.bot.statuses(5)["uya"] == "ready" and "Up Your Arsenal: 🟢 Ready to play" in c.page.note
+        assert "Ready to play:** Ratchet & Clank, Going Commando, Up Your Arsenal" in c.page.text()
+    asyncio.run(go())

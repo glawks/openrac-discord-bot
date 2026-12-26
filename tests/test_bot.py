@@ -9,8 +9,9 @@ import pytest
 from aiohttp import web, ClientSession
 
 import progress
+from progress import START_STATUSES
 from bot import FaqBot, answer_view, link_channels, load_env
-from faq import Faq
+from faq import GAME_TITLES, Faq
 from staff import AnswerPicker
 from store import Store
 
@@ -106,11 +107,40 @@ def test_progress_numbers():
     projects = progress.parse(SAMPLE)
     assert [p.name for p in progress.select(projects, "rac1")] == ["Ratchet & Clank (PAL)", "Ratchet & Clank (NTSC-U)"]
     assert [p.id for p in progress.select(projects, "uya")] == ["uya"]
-    assert "38.24%" in progress.render(progress.select(projects, "deadlocked"))
+    text = progress.render(progress.select(projects, "deadlocked"), START_STATUSES)
+    assert "38.24%" in text and text.index("In development") < text.index("38.24%")
+    assert all(progress.game_of(p) in START_STATUSES for p in projects) and set(START_STATUSES) == set(GAME_TITLES)
     nearly = progress.Project("x", "X", None, 999_999, 1_000_000, None, False)
-    assert "99.99%" in progress.render([nearly]) and "░" in progress.render([nearly])
+    assert "99.99%" in progress.render([nearly], {}) and "░" in progress.render([nearly], {}, bars=True)
     empty = progress.Project("x", "X", None, None, None, None, False)
-    assert "No numbers" in progress.render([empty])
+    assert "No decomp numbers" in progress.render([empty], {})
+
+
+def test_game_status_leads(tmp_path):
+    async def go():
+        bot, guild = make_bot(tmp_path), SimpleNamespace(id=5, channels=[])
+        bot.progress = SimpleNamespace(get=AsyncMock(return_value=(progress.parse(SAMPLE), True)))
+
+        async def ask(text):
+            return await bot.answer_embed(FAQ.auto_match(text), text, guild)
+        said = await ask("when can I play rac4?")
+        assert said.description.startswith("🟡 **Deadlocked is in development.** It isn't ready to play yet.")
+        assert "-# Decomp: 38.24%" in said.description and "█" not in said.description
+        assert (await ask("can i play up your arsenal yet?")).description.startswith("🟡 **Up Your Arsenal is in dev")
+        assert (await ask("when is going commando coming out?")).title == FAQ.by_id["playable"].question
+        listed = (await ask("which games are playable?")).description
+        assert "Ready to play:** Ratchet & Clank, Going Commando\n" in listed and "In development:** Up Your Arsenal, Deadlocked\n" in listed
+        assert "{" not in listed and "%" not in listed
+
+        bot.store.set_game_status(5, "deadlocked", "ready")
+        assert (await ask("is deadlocked playable?")).description.startswith("🟢 **Deadlocked is ready to play.**")
+        assert "Ready to play" in await bot.progress_text("deadlocked", 5)
+        assert "In development" in await bot.progress_text("deadlocked", 6)     # another server keeps its own
+        assert len(await bot.progress_text(None, 5, bars=True)) < 4096
+        bot.progress.get.return_value = (None, False)
+        assert "is in development" in await bot.progress_text("uya", 5) and "Not playable yet" in await bot.progress_text(None, 5)
+        assert (await ask("when is rac3 coming out?")).description.count("in development") == 1
+    run(go())
 
 
 def test_channel_links():

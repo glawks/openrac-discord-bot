@@ -10,8 +10,9 @@ from discord import app_commands
 
 import pins
 from checks import MAX_TRIGGER_COUNT, trigger_problems
-from faq import Entry, Trigger, parse_triggers, write_triggers
+from faq import GAME_TITLES, Entry, Trigger, parse_triggers, write_triggers
 from guide import help_message
+from progress import STATUSES, status_list
 from schedule import PostForm, PostList
 from staff import (
     AnswerForm, RetryView, StaffView, edit_of, is_staff, save_answer, set_updates_channel, staff_only, undo_answer,
@@ -111,7 +112,7 @@ class Home(Page):
         super().__init__(bot, guild_id, note)
         for label, page in (
             ("Answers", Answers), ("Auto-answer channels", Channels), ("Missed questions", Missed),
-            ("Scheduled posts", Scheduled), ("Progress updates", Updates), ("Thread pins", PinForums), ("Guided help", Help), ("Crash reports", CrashChannels),
+            ("Scheduled posts", Scheduled), ("Progress updates", Updates), ("Thread pins", PinForums), ("Guided help", Help), ("Crash reports", CrashChannels), ("Game status", GameStatus),
         ):
             self.add_item(button(label, self._open(page), discord.ButtonStyle.primary))
 
@@ -132,6 +133,7 @@ class Home(Page):
         held = sum(bool(p.held) for p in posts)
         return "\n".join((
             f"**Answers:** {len(self.faq.entries)}",
+            f"**Games ready to play:** {sum(s == 'ready' for s in self.bot.statuses(self.guild_id).values())}",
             f"**Auto-answer channels:** {len(auto) or 'none'}",
             f"**Missed questions:** {len(store.missed(self.guild_id, 1000)) or 'none'}",
             f"**Scheduled posts:** {len(posts) or 'none'}" + (f", {held} on hold ⚠️" if held else ""),
@@ -583,6 +585,36 @@ class Scheduled(Page):
 
     async def refresh(self, interaction: discord.Interaction) -> None:
         await self.go(interaction, Scheduled(self.bot, self.guild_id))
+
+
+class GameStatus(Page):
+    title = "Game status"
+
+    def __init__(self, bot: FaqBot, guild_id: int, note: str = "", game: str | None = None):
+        super().__init__(bot, guild_id, note)
+        self.game, self.now = game, bot.statuses(guild_id)
+        self.add_item(menu("Choose a game…", [
+            discord.SelectOption(label=GAME_TITLES[g], value=g, description=STATUSES[s], default=g == game) for g, s in self.now.items()
+        ], self.choose, row=0))
+        if game:
+            for status, label in STATUSES.items():
+                self.add_item(button(label, self._set(status), discord.ButtonStyle.primary, row=1, disabled=self.now[game] == status))
+        self.home()
+
+    def text(self) -> str:
+        about = "The bot shows this wherever it talks about a game's progress, and in the answer about which games are playable."
+        chosen = f"\n\nSet **{GAME_TITLES[self.game]}** to:" if self.game else ""
+        return f"{about}\n\n{status_list(self.now)}{chosen}"
+
+    async def choose(self, interaction: discord.Interaction, game: str) -> None:
+        await self.go(interaction, GameStatus(self.bot, self.guild_id, game=game))
+
+    def _set(self, status: str):
+        async def action(interaction: discord.Interaction) -> None:
+            self.bot.store.set_game_status(self.guild_id, self.game, status)
+            log.info("user %s set %s to %s in server %s", interaction.user.id, self.game, status, self.guild_id)
+            await self.go(interaction, GameStatus(self.bot, self.guild_id, f"Saved. {GAME_TITLES[self.game]}: {STATUSES[status]}"))
+        return action
 
 
 class Updates(Page):

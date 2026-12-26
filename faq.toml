@@ -3,7 +3,8 @@
 # Each [[faq]] entry has:
 #   id        short name, unique
 #   question  shown in /faq and as the answer's title
-#   answer    Discord Markdown. {#channel-name} becomes a link to that channel
+#   answer    Discord Markdown. {#channel-name} becomes a link to that channel, and {games}
+#             becomes the list of games by status, as set in /panel > Game status
 #   link      optional: the page behind the title
 #   progress  optional: true adds live numbers from openrac.dev under the answer
 #   triggers  what the bot listens for in auto-answer channels. A trigger fires when the message is a
@@ -88,7 +89,7 @@ id = "eta"
 question = "When will the next game be ready?"
 link = "https://openrac.dev/#progress"
 progress = true
-answer = "We don't have a date to give. OpenRAC is made by volunteers, and the work is hard to predict. The live progress below is the best guide to where each decomp is."
+answer = "We don't have a date to give. OpenRAC is made by volunteers, and the work is hard to predict. The decomp number below isn't a countdown: a game still has to be ported and tested after its code is decompiled."
 triggers = [
   "when GAME|port|ports|release|released|ready|playable|finished|done|next will|is|are|does|can|be|release|coming|out",
   "eta|etas",
@@ -102,13 +103,10 @@ triggers = [
 id = "playable"
 question = "Which games can I play right now?"
 link = "https://openrac.dev/install"
-progress = true
 answer = """
-**Playable:** Ratchet & Clank and Going Commando.
-**Being worked on now:** Up Your Arsenal. The dev team is working on the port.
-**Not playable yet:** Deadlocked, Size Matters and Secret Agent Clank.
+{games}
 
-The numbers below are decompilation progress. A high number does not mean a game is playable.
+A game can be fully decompiled and still not be playable. For the decomp numbers, type `/progress`.
 """
 triggers = [
   "what|which|whats games|game playable|play|supported|work|works|available",

@@ -174,12 +174,13 @@ def project(percent, id="a", snapshot=False):
 
 def test_progress_news():
     day = 86400
-    assert news([project(30)], {}, day) == ([], {"a": 30})                     # first sight is not news
-    assert news([project(30.2)], {"a": 30}, day)[0] == []                      # too small
-    lines, after = news([project(31)], {"a": 30}, day)
+    assert news([project(30)], {}, day, {}) == ([], {"a": 30})                     # first sight is not news
+    assert news([project(30.2)], {"a": 30}, day, {})[0] == []                      # too small
+    lines, after = news([project(31)], {"a": 30}, day, {})
     assert len(lines) == 1 and after == {"a": 31}
-    assert news([project(31)], {"a": 30}, 60) == ([], {"a": 30})               # wait for the day to pass
-    assert "past 50%" in news([project(51)], {"a": 49.9}, 60)[0][0]            # a milestone doesn't wait
-    assert "fully decompiled" in news([project(100)], {"a": 99.99}, 60)[0][0]
-    assert news([project(20)], {"a": 30}, day) == ([], {"a": 30})              # a recount downwards
-    assert news([project(90, snapshot=True)], {"a": 30}, day) == ([], {"a": 30})
+    assert news([project(31)], {"a": 30}, 60, {}) == ([], {"a": 30})               # wait for the day to pass
+    assert "past 50%" in news([project(51)], {"a": 49.9}, 60, {})[0][0]            # a milestone doesn't wait
+    assert "In development" in news([project(100)], {"a": 99.99}, 60, {"a": "dev"})[0][0]
+    assert "fully decompiled" in news([project(100)], {"a": 99.99}, 60, {})[0][0]
+    assert news([project(20)], {"a": 30}, day, {}) == ([], {"a": 30})              # a recount downwards
+    assert news([project(90, snapshot=True)], {"a": 30}, day, {}) == ([], {"a": 30})
